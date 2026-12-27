@@ -22,3 +22,5 @@ dependencies = [
 
 [tool.uv]
 package = false
+# Python z python.org uruchamia się drugi raz jako Python.app, a na to nie pozwala piaskownica odruchu. Ten od uv jest wszędzie taki sam.
+python-preference = "only-managed"

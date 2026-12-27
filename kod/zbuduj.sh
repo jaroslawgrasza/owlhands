@@ -12,7 +12,7 @@ wyspa() { # Swift wykonuje kod z wierzchu tylko w pliku main.swift, a w notchu j
   [[ -x wyspa && -z $(find wyspa.swift notch/*.swift -newer wyspa -print -quit) ]] && return
   local gdzie=$(mktemp -d); ln -s $PWD/wyspa.swift $gdzie/main.swift
   swiftc -O -suppress-warnings $gdzie/main.swift notch/*.swift -o wyspa.nowa && mv -f wyspa.nowa wyspa && echo "  wyspa"
-  rm -rf $gdzie
+  local kod=$?; rm -rf $gdzie; return $kod
 }
 prace=()
 wyspa & prace+=$!

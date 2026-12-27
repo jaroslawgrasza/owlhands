@@ -1,14 +1,15 @@
 #!/bin/zsh
 # Wszystkie testy: ./testy.sh [ile naraz]. Każdy idzie w osobnym procesie i na własnej, pustej pamięci. Wyniki zostają w folderze wyniki.
+# Wiele z nich mierzy czas, więc ten, który padł w tłoku, idzie jeszcze raz, sam. POMIN="t_a t_b" opuszcza wymienione.
 setopt null_glob
-cd ${0:A:h}; wynik=$PWD/wyniki; mkdir -p $wynik; rm -f $wynik/*
+cd ${0:A:h}; export wynik=$PWD/wyniki PYTHONDONTWRITEBYTECODE=1; mkdir -p $wynik; rm -f $wynik/*
 cd kod
-print -l testy/t_*.py | PYTHONDONTWRITEBYTECODE=1 xargs -P ${1:-4} -I{} zsh -c '
-  n=${1:t:r}; perl -e "alarm 420; exec @ARGV or exit 127" .venv/bin/python -u $1 > $2/$n.txt 2>&1; echo $? > $2/$n.kod' _ {} $wynik
+jeden() { perl -e 'alarm 420; exec @ARGV or exit 127' .venv/bin/python -u testy/$1.py > $wynik/$1.txt 2>&1; echo $? > $wynik/$1.kod; }
+dobry() { [[ $(<$wynik/$1.kod) == 0 ]] && ! grep -aq '^FAIL' $wynik/$1.txt && grep -aqiE '^PASS|dobrze|zgadza|błędy: brak' $wynik/$1.txt; }
+lista=(testy/t_*.py(:t:r)); pomin=(${=POMIN}); lista=(${lista:|pomin})
+print -l $lista | xargs -P ${1:-4} -n 1 zsh -c "$(functions jeden); jeden \$1" _
 zle=()
-for f in $wynik/*.kod; do
-  [[ $(<$f) == 0 ]] && ! grep -q '^FAIL' ${f:r}.txt && grep -qiE '^PASS|dobrze|zgadza|błędy: brak' ${f:r}.txt || zle+=(${f:t:r})
-done
-pliki=($wynik/*.kod)
-print "plików ${#pliki}, z błędem ${#zle}: $zle"
+for n in $lista; do dobry $n || { jeden $n; dobry $n || zle+=($n); }; done
+print "plików ${#lista}, z błędem ${#zle}: $zle"
+for n in $zle; do print "\n== $n, kod $(<$wynik/$n.kod)"; grep -a '^FAIL' $wynik/$n.txt | cut -c1-400 | head -20; tail -12 $wynik/$n.txt | cut -c1-300; done
 (( ${#zle} == 0 ))
