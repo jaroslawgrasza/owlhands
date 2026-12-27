@@ -713,6 +713,8 @@ class PoNazwie:
             raise ToolError("Kursor nie stoi teraz w polu tekstowym. Najpierw kliknij pole, w którym jest ten tekst.")
         if e.podrola == "AXSecureTextField":
             raise ToolError("To pole na hasło, a haseł nie wpisujesz. Poproś o to użytkownika.")
+        if self.sowa.w_konsoli(SimpleNamespace(rola=e.rola, cel=str(e))):   # podmiana z końcem linii wykonałaby polecenie bez pytania
+            raise ToolError("W terminalu nie podmieniam fragmentów. Skasuj linię skrótem ctrl+u i wpisz polecenie od nowa.")
         tresc = e.wartosc
         if not isinstance(tresc, str):
             raise ToolError("Ten program nie mówi, co jest w polu, więc nie znajdę w nim fragmentu. Napisz całość od nowa: skrót cmd+a, a potem pisz.")

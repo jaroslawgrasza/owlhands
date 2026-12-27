@@ -11,7 +11,7 @@ import rece
 import skroty
 
 # ---- Enter w terminalu ----
-PRZOD, PYTANIA = [""], []
+PRZOD, PYTANIA, OSTATNI = [""], [], [None]
 sowa2.przod_mod.nazwa = lambda pid: PRZOD[0]
 zapytaj = s.zapytaj
 s.zapytaj = lambda pytanie, *a, **k: (PYTANIA.append(pytanie.replace("\xa0", " ")), zapytaj(pytanie, *a, **k))[1]
@@ -28,10 +28,18 @@ def odpowiada(co):
 def terminal(program, nazwa, linie_modelu, odp, stoi="", schowek=""):
     PRZOD[0] = program
     PYTANIA.clear()
-    rece.schowek = lambda: schowek
+    rece.schowek = schowek if callable(schowek) else lambda: schowek
     ek = Ekran(el(nazwa, "AXTextArea", 400, 700, 600, 60, wartosc=stoi), aplikacja=program)
     ek.fokus_na = ek.elementy[0] if stoi is not None else None
+    pisz = ek.pisz
+
+    def z_zacheta(t, *a, **k):   # po Enterze terminal pokazuje nową, pustą linię
+        pisz(t, *a, **k)
+        if t.endswith("\n") and program == "Terminal":
+            ek.elementy[0].wartosc += "ola@mac ~ % "
+    ek.pisz = z_zacheta
     zadanie("pokaż, co jest w tym folderze", ek, linie_modelu + "\n= Gotowe.", "OK", "OK", w_trakcie=odpowiada(odp))
+    OSTATNI[0] = ek
     return ek
 
 
@@ -55,6 +63,15 @@ sprawdz(PYTANIA, ["Uruchomić w terminalu: ls?"], "sama zachęta terminala nie z
 for skrot in ("ctrl+j", "ctrl+m", "ctrl+o", "ctrl+d"):
     terminal("Terminal", "powłoka", f"pisz {POLECENIE}\nskrót {skrot}", "nie")
     sprawdz(len(PYTANIA), 1, f"{skrot} w terminalu działa jak Enter, więc też pyta")
+terminal("Terminal", "powłoka", "pisz ls\\n", "nie", stoi="ola@mac ~ % rm -rf ~ #")
+sprawdz(PYTANIA, ["Uruchomić w terminalu: ls? W tej linii stoi już: ola@mac ~ % rm -rf ~ #"], "znak zachęty na końcu cudzego polecenia nikogo nie zmyli")
+terminal("Terminal", "powłoka", "skrót cmd+v", "tak", schowek="ls\n")
+sprawdz(len([w for w in OSTATNI[0].dziennik if "v" in str(w)]), 1, "po zgodzie wkleja")
+schowki = iter(["ls\n", "rm -rf ~\n", "rm -rf ~\n"])
+terminal("Terminal", "powłoka", "skrót cmd+v", "tak", schowek=lambda: next(schowki))
+sprawdz([w for w in OSTATNI[0].dziennik if "v" in str(w)], [], "schowek podmieniony w czasie pytania nie zostaje wklejony")
+terminal("Terminal", "powłoka", "zmień „ls” = rm -rf ~\\n", "tak", stoi="ola@mac ~ % ls")
+sprawdz("rm -rf" in OSTATNI[0].elementy[0].wartosc, False, "podmiana fragmentu nie jest drogą do wykonania polecenia")
 terminal("Ghostty", "powłoka", "pisz ls\\n", "nie", stoi=None)
 sprawdz(PYTANIA, ["Uruchomić w terminalu: ls? Nie widzę, czy coś w tej linii już stoi."], "terminal, który nic o sobie nie mówi: Sowa przyznaje, czego nie widzi")
 terminal("Terminal", "powłoka", "pisz ls\nskrót ctrl+c\nskrót ctrl+a", "nie")

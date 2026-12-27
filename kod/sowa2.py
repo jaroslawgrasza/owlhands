@@ -263,7 +263,7 @@ PRZECZYTA_S = 0.5        # tyle po pojawieniu się pytania nikt jeszcze nie wie,
 PO_ZAMYKANIU_S = 120     # tak długo po „zamknij tę kartę” „i jeszcze tę obok” znaczy to samo
 OD_ZGODY = re.compile(r"\W*(?:no\W+)?(?:tak|jasne|pewnie|dobra|okej|ok|potwierdzam|pozwalam|zgadzam)\b", re.I)
 TERMINALE = przod_mod.TERMINALE
-ZACHETA = re.compile(r"[$%#>❯➜»λ]\s*$")   # tak kończy się pusta linia terminala, która czeka na polecenie
+ZACHETA = re.compile(r"[^$%#>❯➜»λ;|&]*[$%#>❯➜»λ]\s*")   # cała linia to sama zachęta, a po jej znaku nic nie stoi; gdy to nie jest pewne, linię widać w pytaniu
 WKLEJ = re.compile(r"\W*(?:wklej|paste)", re.I)
 NIEGROZNE_CTRL = {"a", "b", "c", "e", "f", "k", "l", "n", "p", "r", "u", "w", "z"}   # chodzą po linii, kasują ją albo przerywają; każdy inny, na przykład ctrl+j, może ją wykonać
 KONSOLA = re.compile(r"terminal|konsol|console|\bshell\b|\brepl\b|powershell", re.I)   # pole w edytorze kodu albo w przeglądarce, które też jest terminalem
@@ -368,9 +368,9 @@ def widoczne_znaki(tekst: str) -> str:
 
 def o_polecenie(tekst: str, pewna: bool = True, stoi: str | None = None, klawisz: str = "⏎") -> str:
     """Polecenie w terminalu widać całe, a z bardzo długiego początek, koniec i to, ile brakuje: zgoda na coś uciętego po cichu nie jest zgodą na całość.
-    pewna: Sowa sama zaczęła tę linię, więc nic przed tekstem nie stoi. stoi: co przed nim widać w terminalu, None: terminal tego nie mówi."""
+    stoi: co przed nim widać w terminalu, None: terminal tego nie mówi. pewna: Sowa sama zaczęła tę linię, więc nic tam nie stoi; liczy się tylko, gdy tego nie widać."""
     cale = dziupla_mod.cytat_wyslania(widoczne_znaki(tekst.rstrip("\r\n")))
-    if pewna or stoi is not None and (not stoi.strip() or ZACHETA.search(stoi)):
+    if pewna if stoi is None else not stoi.strip() or ZACHETA.fullmatch(stoi):
         przed = ""
     else:
         przed = f" W tej linii stoi już: {dziupla_mod.cytat_wyslania(widoczne_znaki(stoi))}" if stoi else " Nie widzę, czy coś w tej linii już stoi."
@@ -472,7 +472,8 @@ class Zadanie:
         self.z_widgetu = ""    # przyszło z kliknięcia w widgecie o tym tytule, a nie z ust użytkownika
         self.wpisane = ""      # ostatni tekst wpisany w tym zadaniu: przy „Wyślij” widać go w dymku
         self.ostatnio, self.pisal = "", False   # to samo o każdym polu, także o pasku adresu; pisal: następny kawałek trafi w to samo miejsce
-        self.linia, self.linia_pewna = "", False   # co Sowa wpisała w tej linii terminala i czy to na pewno cała linia
+        self.linia, self.linia_pewna, self.linia_gdzie = "", False, None   # co Sowa wpisała w tej linii terminala, czy to na pewno cała linia i w którym terminalu
+        self.wklejane = None   # schowek, który za chwilę trafi do terminala: ma być ten sam, który widział użytkownik
         self.plik = None       # upuszczony na Sowę i wysłany z tym poleceniem: wraca, gdy wiadomość przepadnie
         self.wznowione = False # połączenie z modelem urwało się w środku i Sowa próbuje drugi raz
         self.odmowy: list[str] = []   # pytania, na które użytkownik odpowiedział „nie”
@@ -2190,35 +2191,48 @@ class Sowa2:
 
     def potwierdz(self, z: Zadanie, pulpit: Pulpit, context) -> bool:
         """Wywoływane przez SDK przed każdą akcją. Ryzykowne pokazuje kursorem i pyta na wyspie; odpowiadasz głosem."""
-        linia = z.linia, z.linia_pewna
+        linia, z.wklejane = (z.linia, z.linia_pewna, z.linia_gdzie), None
         wolno = self.rozwaz(z, pulpit, context)
+        if wolno and z.wklejane is not None and rece.schowek() != z.wklejane:
+            wolno, z.czemu_nie = False, "W czasie pytania zmienił się schowek, więc nic nie wkleiłam. Wpisz polecenie wprost albo spróbuj jeszcze raz."
         if not wolno:   # nic nie zostało wpisane, więc w linii terminala stoi to, co stało
-            z.linia, z.linia_pewna = linia
+            z.linia, z.linia_pewna, z.linia_gdzie = linia
         return wolno
 
-    def w_linii(self, z: Zadanie, context, nazwa: str, dane: dict, klawisze: set, tekst: str, cel: str) -> tuple[bool, str]:
+    def w_linii(self, z: Zadanie, pulpit, context, nazwa: str, dane: dict, klawisze: set, tekst: str, cel: str) -> tuple[bool, str]:
         """Co ta akcja zrobi z linią terminala: (czy może coś wykonać, pytanie). Pamięta, co w tej linii stoi, bo „rm -rf ” i „~⏎” wpisane osobno to jedno polecenie."""
-        przed, pewna = ("", False) if cel and nazwa == "type" else (z.linia, z.linia_pewna)   # wpisanie w pole po nazwie najpierw w nie klika
         ctrl, enter = bool(klawisze & {"ctrl", "control"}), nazwa != "type" and bool(klawisze & {"return", "enter"})
-        litery = klawisze - {"ctrl", "control", "cmd", "shift", "option", "alt"}
-        wkleja = nazwa == "key" and ("v" in litery and (ctrl or "cmd" in klawisze) or "insert" in litery) or nazwa == "middle_click" or nazwa in (*KLIKI, "menu") and WKLEJ.match(cel) is not None
+        litery, klika = klawisze - {"ctrl", "control", "cmd", "shift", "option", "alt"}, nazwa in KLIKI
+        wkleja = nazwa == "key" and ("v" in litery and (ctrl or "cmd" in klawisze) or "insert" in litery)
+        niepewne = nazwa == "key" and ctrl and not wkleja and not litery <= NIEGROZNE_CTRL
+        if not (nazwa == "type" or enter or wkleja or niepewne or TERMINALE.match(self.program_z_przodu() or "")) or not self.w_konsoli(context):
+            z.linia, z.linia_pewna, z.linia_gdzie = "", False, None   # akcja poza terminalem, a w nim mogło się tymczasem zmienić wszystko
+            return False, ""
+        if (klika or nazwa == "menu") and nazwa != "right_click":
+            na_co = cel or (self.cel_w_punkcie(*pulpit._pt(dane["coordinate"])) if dane.get("coordinate") else "")
+            wkleja = nazwa == "middle_click" or WKLEJ.match(na_co) is not None or not na_co   # klik w coś bez nazwy mógł trafić w „Wklej”
+        pole = dostepnosc.fokus() or {}
+        gdzie = przod_mod.przedni_pid(), pole.get("nazwa"), pole.get("ramka")
+        przed, pewna = (z.linia, z.linia_pewna) if gdzie == z.linia_gdzie and not (cel and nazwa == "type") else ("", False)   # wpisanie w pole po nazwie najpierw w nie klika
         nowe = tekst if nazwa == "type" else rece.schowek() if wkleja else ""
         ukryte = any(map(niewidoczny, nowe))
-        if nowe or wkleja:
+        z.wklejane = nowe if wkleja else None
+        z.linia_gdzie = gdzie
+        if nowe:
             koniec = max(nowe.rfind("\n"), nowe.rfind("\r")) + 1
             z.linia, z.linia_pewna = (nowe[koniec:], True) if koniec else (przed + nowe, pewna and not ukryte)
         elif enter or ctrl and litery == {"c"}:
             z.linia, z.linia_pewna = "", True
         else:   # strzałka, tabulator albo klik mogły zmienić linię tak, że już nie wiadomo, co w niej jest
             z.linia, z.linia_pewna = "", False
-        if not (enter or ukryte or nazwa == "key" and ctrl and not wkleja and not litery <= NIEGROZNE_CTRL) or not self.w_konsoli(context):
+        if not (enter or ukryte or niepewne):
             return False, ""
         stoi = None
-        if not cel and isinstance(w := (dostepnosc.fokus() or {}).get("wartosc"), str):
+        if not cel and isinstance(w := pole.get("wartosc"), str):
             stoi = w.rstrip("\r\n").rpartition("\n")[2]
             if przed:
                 stoi = stoi.rstrip().removesuffix(przed.rstrip())
-        return True, o_polecenie(przed + nowe, pewna, stoi, "⏎" if enter or nazwa != "key" else klawisze_na_znaki("+".join(rece.nazwy_klawiszy(dane.get("text", "")))))
+        return True, o_polecenie(przed + nowe, pewna, stoi, klawisze_na_znaki("+".join(rece.nazwy_klawiszy(dane.get("text", "")))) if niepewne else "⏎")
 
     def rozwaz(self, z: Zadanie, pulpit: Pulpit, context) -> bool:
         nazwa = context.member
@@ -2240,7 +2254,7 @@ class Sowa2:
             z.pisal = False
         strona = self.wejdzie_na(z, nazwa) if klawisze & {"return", "enter"} or "\n" in szukane else ""
         # Enter w terminalu wykonuje polecenie, a podrzucić je mógł tekst z ekranu. Każde pokazujemy w całości i pytamy o nie człowieka: ani wcześniejsza zgoda, ani tryb auto tu nie starczą.
-        konsola, w_terminalu = self.w_linii(z, context, nazwa, dane, klawisze, tekst, cel)
+        konsola, w_terminalu = self.w_linii(z, pulpit, context, nazwa, dane, klawisze, tekst, cel)
         if strona or konsola:   # wejście na taki adres z paska przeglądarki to to samo co linia „otwórz https://…”
             grozi = "nieodwracalne"
         slowa = "\n".join([*([z.pora.prosba] if z.pora else []), z.polecenie, *z.dopowiedziane])   # prośba, bo zapis modelu mógł zgubić „ale nie wysyłaj”

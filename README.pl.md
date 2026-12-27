@@ -17,7 +17,7 @@ Dziesięć nagrań tego, co umie, od sudoku po Blendera: **[owlhands.pl](https:/
 Wklej to swojemu agentowi AI (Claude Code, Codex, Cursor albo inny, który ma dostęp do terminala):
 
 ```text
-Zainstaluj mi Owlhands na tym Macu: https://github.com/jaroslawgrasza/owlhands. Zrób to według pliku AGENTS.md z tego repo i mów mi po kolei, co mam kliknąć sam.
+Zainstaluj mi Owlhands na tym Macu: https://github.com/jaroslawgrasza/owlhands. Zrób to według pliku AGENTS.md z tego repo i mów mi po kolei, co mam kliknąć.
 ```
 
 Albo zrób to w Terminalu:
