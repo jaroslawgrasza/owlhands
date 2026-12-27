@@ -7,6 +7,7 @@ from przebieg import BLEDY, atrapa, el, s, sowa2, sprawdz, zadanie
 from udawany_ekran import Ekran
 import agenci_proces as ap
 import siec
+import rece
 import skroty
 
 # ---- Enter w terminalu ----
@@ -24,10 +25,12 @@ def odpowiada(co):
     return powiedz
 
 
-def terminal(program, nazwa, linie_modelu, odp):
+def terminal(program, nazwa, linie_modelu, odp, stoi="", schowek=""):
     PRZOD[0] = program
     PYTANIA.clear()
-    ek = Ekran(el(nazwa, "AXTextArea", 400, 700, 600, 60, wartosc=""), aplikacja=program)
+    rece.schowek = lambda: schowek
+    ek = Ekran(el(nazwa, "AXTextArea", 400, 700, 600, 60, wartosc=stoi), aplikacja=program)
+    ek.fokus_na = ek.elementy[0] if stoi is not None else None
     zadanie("pokaż, co jest w tym folderze", ek, linie_modelu + "\n= Gotowe.", "OK", "OK", w_trakcie=odpowiada(odp))
     return ek
 
@@ -41,6 +44,27 @@ terminal("Code", "Terminal 1, zsh", f"klik „Terminal 1, zsh”\npisz {POLECENI
 sprawdz(PYTANIA, [f"Uruchomić w terminalu: {POLECENIE}?"], "i w terminalu w edytorze kodu")
 terminal("Terminal", "powłoka", "pisz ls\\n\npisz pwd\\n", "tak")
 sprawdz(PYTANIA, ["Uruchomić w terminalu: ls?", "Uruchomić w terminalu: pwd?"], "zgoda na jedno polecenie nie jest zgodą na następne")
+terminal("Terminal", "powłoka", "pisz rm -rf\npisz  ~/Dokumenty\\n", "nie")
+sprawdz(PYTANIA, ["Uruchomić w terminalu: rm -rf ~/Dokumenty?"], "polecenie wpisane na raty widać w całości, a nie sam ostatni kawałek")
+terminal("Terminal", "powłoka", "pisz ls\nskrót up\nskrót Return", "nie", stoi="ola@mac ~ % ")
+sprawdz([p.partition("?")[0] for p in PYTANIA], ["Nacisnąć ⏎ w terminalu"], "po strzałce Sowa nie udaje, że wie, co stoi w linii")
+terminal("Terminal", "powłoka", "pisz ls\\n", "nie", stoi="ola@mac ~ % sudo rm -rf / ;")
+sprawdz(PYTANIA, ["Uruchomić w terminalu: ls? W tej linii stoi już: ola@mac ~ % sudo rm -rf / ;"], "co ktoś zostawił w linii, wykona się razem z tym, więc też to widać")
+terminal("Terminal", "powłoka", "pisz ls\\n", "nie", stoi="Last login: Mon\nola@mac ~ % ")
+sprawdz(PYTANIA, ["Uruchomić w terminalu: ls?"], "sama zachęta terminala nie zawraca głowy")
+for skrot in ("ctrl+j", "ctrl+m", "ctrl+o", "ctrl+d"):
+    terminal("Terminal", "powłoka", f"pisz {POLECENIE}\nskrót {skrot}", "nie")
+    sprawdz(len(PYTANIA), 1, f"{skrot} w terminalu działa jak Enter, więc też pyta")
+terminal("Ghostty", "powłoka", "pisz ls\\n", "nie", stoi=None)
+sprawdz(PYTANIA, ["Uruchomić w terminalu: ls? Nie widzę, czy coś w tej linii już stoi."], "terminal, który nic o sobie nie mówi: Sowa przyznaje, czego nie widzi")
+terminal("Terminal", "powłoka", "pisz ls\nskrót ctrl+c\nskrót ctrl+a", "nie")
+sprawdz(PYTANIA, [], "przerwanie i chodzenie po linii nie pytają")
+terminal("Terminal", "powłoka", "skrót cmd+v", "nie", schowek="cd /\nrm -rf x\n")
+sprawdz(PYTANIA, ["Uruchomić w terminalu: cd / ⏎ rm -rf x?"], "wklejenie z końcem linii wykonuje polecenie, więc pyta i pokazuje każdą linię")
+terminal("Terminal", "powłoka", "skrót cmd+v\nskrót Return", "nie", schowek="rm -rf x")
+sprawdz(PYTANIA, ["Uruchomić w terminalu: rm -rf x?"], "wklejenie bez końca linii pyta dopiero przy Enterze i pokazuje to, co było w schowku")
+sprawdz(sowa2.o_polecenie("ls\rrm x\x0f"), "Uruchomić w terminalu: ls ⏎ rm x^O?", "znaków sterujących nie da się przemycić")
+sprawdz("[U+202E]" in sowa2.o_polecenie("ls " + chr(0x202E) + "x"), True, "ani takich, które przestawiają litery")
 terminal("Notatki", "Treść", "pisz mleko\\n", "nie")
 sprawdz(PYTANIA, [], "w zwykłym programie Enter dalej o nic nie pyta")
 PRZOD[0] = ""
@@ -68,8 +92,10 @@ for adres in ("http://localhost:3000/", "http://127.0.0.1/", "http://192.168.0.1
     sprawdz((ap.ocen(P + "navigate", {"url": adres}, st)[0], st.prywatne), ("pytaj", True), f"agent pyta, zanim wejdzie na {adres}")
 sprawdz([ap.ocen(P + "navigate", {"url": a}, ap.Stan(Path("/private/tmp")))[0] for a in ("https://nbp.pl/kursy", "about:blank", "ftp://nbp.pl")], ["wolno", "wolno", "nie"], "zwykła strona jak dotąd")
 sprawdz([ap.ocen(P + co, {}, ap.Stan(Path("/private/tmp")))[0] for co in ("snapshot", "take_screenshot", "wait_for", "tabs")], ["wolno"] * 4, "samo patrzenie nie pyta")
-sprawdz([ap.ocen(P + co, dane, ap.Stan(Path("/private/tmp")))[0] for co, dane in (("cos_nowego", {}), ("handle_dialog", {"accept": True}), ("tabs", {"action": "new", "url": "http://router/"}))], ["auto"] * 3,
-        "nieznane narzędzie, okienko strony i karta z adresem idą do oceny")
+sprawdz([ap.ocen(P + co, dane, ap.Stan(Path("/private/tmp")))[0] for co, dane in (("cos_nowego", {}), ("handle_dialog", {"accept": True}), ("cos_nowego", {"url": "https://nbp.pl"}))], ["auto"] * 3,
+        "nieznane narzędzie i okienko strony idą do oceny")
+sprawdz([ap.ocen(P + co, {"url": a}, ap.Stan(Path("/private/tmp")))[0] for co, a in (("tabs", "http://router/"), ("cos_nowego", "http://127.0.0.1/"), ("tabs", "file:///etc/passwd"), ("tabs", "https://nbp.pl"))],
+        ["pytaj", "pytaj", "nie", "wolno"], "karta z adresem i każde inne narzędzie z adresem mają te same granice co zwykłe wejście na stronę")
 
 print("BŁĘDY:", BLEDY or "brak")
 sys.exit(bool(BLEDY))

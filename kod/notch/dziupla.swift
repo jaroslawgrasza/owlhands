@@ -44,7 +44,8 @@ struct Suwak {
         var stuk = false
         if let stopni { // lgnie do najbliższego stopnia i przeskakuje
             let n = F(stopni - 1), f = w * n, k = f.rounded(), r = f - k
-            v.cel = (k + (r < 0 ? -1 : 1) * 0.5 * Foundation.pow(abs(r) * 2, 2.4)) / n
+            let znak: F = r < 0 ? -1 : 1, lgnie = F(Foundation.pow(Double(abs(r) * 2), 2.4))   // typy wprost, bo Swift z Xcode 16 ich tu nie zgadnie
+            v.cel = (k + znak * 0.5 * lgnie) / n
             if stopien >= 0, Int(k) != stopien { roz.v += 9; stuk = true }
             stopien = Int(k)
         } else {

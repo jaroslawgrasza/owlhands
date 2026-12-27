@@ -356,14 +356,15 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
         nazwa = nazwa_elementu(znak, stan) if co in ("click", "type", "press_key") else ""
         cel = f"{dane.get('element') or ''} {nazwa}".strip()  # opis od agenta i to, co naprawdę jest na stronie: wystarczy, że jedno brzmi ryzykownie
         ludzki = ladnie(nazwa) or str(dane.get("element") or "")[:60] or "ten przycisk"
-        if co == "navigate":
+        if co == "navigate" or dane.get("url"):   # nowa karta z adresem to takie samo wejście na stronę
             adres = urlparse(str(dane.get("url", "")))
             if adres.scheme not in ("http", "https", "about"):
                 return "nie", "Przeglądarka otwiera tylko strony internetowe."
             if adres.scheme != "about" and not siec.publiczny(str(dane["url"])):   # router, drukarka albo program na tym Macu też odpowiadają na adresy
                 stan.prywatne = True
                 return "pytaj", f"Pozwolić agentowi wejść na {adres.netloc or 'ten adres'}? To nie jest zwykła strona w internecie."
-            return wyjscie_do_sieci(stan)
+            if co in ("navigate", "tabs"):
+                return wyjscie_do_sieci(stan)
         if co == "file_upload":
             return "pytaj", "Pozwolić agentowi wysłać plik na stronę?"
         if co == "click" and (ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or co == "type" and dane.get("submit") and not WYSZUKIWARKA.search(cel):

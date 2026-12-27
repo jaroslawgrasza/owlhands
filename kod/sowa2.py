@@ -33,6 +33,7 @@ import subprocess
 import threading
 import time
 import traceback
+import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime
@@ -261,7 +262,10 @@ PO_AWARII = "Claude chwilowo nie odpowiada. Za chwilę powiedz „dokończ”." 
 PRZECZYTA_S = 0.5        # tyle po pojawieniu się pytania nikt jeszcze nie wie, o co w nim chodzi
 PO_ZAMYKANIU_S = 120     # tak długo po „zamknij tę kartę” „i jeszcze tę obok” znaczy to samo
 OD_ZGODY = re.compile(r"\W*(?:no\W+)?(?:tak|jasne|pewnie|dobra|okej|ok|potwierdzam|pozwalam|zgadzam)\b", re.I)
-TERMINALE = re.compile(r"(?:terminal|iterm2?|warp|ghostty|kitty|alacritty|wezterm|hyper|tabby)\b", re.I)   # wklejone linie wykonują się tu od razu
+TERMINALE = przod_mod.TERMINALE
+ZACHETA = re.compile(r"[$%#>❯➜»λ]\s*$")   # tak kończy się pusta linia terminala, która czeka na polecenie
+WKLEJ = re.compile(r"\W*(?:wklej|paste)", re.I)
+NIEGROZNE_CTRL = {"a", "b", "c", "e", "f", "k", "l", "n", "p", "r", "u", "w", "z"}   # chodzą po linii, kasują ją albo przerywają; każdy inny, na przykład ctrl+j, może ją wykonać
 KONSOLA = re.compile(r"terminal|konsol|console|\bshell\b|\brepl\b|powershell", re.I)   # pole w edytorze kodu albo w przeglądarce, które też jest terminalem
 ZEGAR = re.compile(r"[\d:.,%]+")   # to zmienia się w nazwach samo
 MILCZY_PO_STOP_S = 3.0   # tyle wyspa jest pusta, zanim pokaże następną wieść z kolejki
@@ -353,9 +357,24 @@ def o_adres(adres: str) -> str:
     return f"Otworzyć {cytat(skroty.czytelny(adres), 60)}?"
 
 
-def o_polecenie(tekst: str) -> str:
-    """Polecenie w terminalu widać całe, a z bardzo długiego początek, koniec i to, ile brakuje: zgoda na coś uciętego po cichu nie jest zgodą na całość."""
-    return f"Uruchomić w terminalu: {dziupla_mod.cytat_wyslania(tekst)}?" if tekst.strip() else "Nacisnąć ⏎ w terminalu?"
+def niewidoczny(znak: str) -> bool:
+    """Znak sterujący, który terminal może wykonać, albo taki, który po cichu przestawia litery w pytaniu."""
+    return unicodedata.category(znak) in ("Cc", "Cf", "Zl", "Zp")
+
+
+def widoczne_znaki(tekst: str) -> str:
+    return "".join(z if not niewidoczny(z) else " ⏎ " if z in "\r\n" else f"^{chr(ord(z) ^ 64)}" if ord(z) < 128 else f"[U+{ord(z):04X}]" for z in tekst)
+
+
+def o_polecenie(tekst: str, pewna: bool = True, stoi: str | None = None, klawisz: str = "⏎") -> str:
+    """Polecenie w terminalu widać całe, a z bardzo długiego początek, koniec i to, ile brakuje: zgoda na coś uciętego po cichu nie jest zgodą na całość.
+    pewna: Sowa sama zaczęła tę linię, więc nic przed tekstem nie stoi. stoi: co przed nim widać w terminalu, None: terminal tego nie mówi."""
+    cale = dziupla_mod.cytat_wyslania(widoczne_znaki(tekst.rstrip("\r\n")))
+    if pewna or stoi is not None and (not stoi.strip() or ZACHETA.search(stoi)):
+        przed = ""
+    else:
+        przed = f" W tej linii stoi już: {dziupla_mod.cytat_wyslania(widoczne_znaki(stoi))}" if stoi else " Nie widzę, czy coś w tej linii już stoi."
+    return f"{f'Uruchomić w terminalu: {cale}' if cale else f'Nacisnąć {klawisz} w terminalu'}?{przed}"
 
 
 def cytat(tekst: str, ile: int = 38) -> str:
@@ -453,6 +472,7 @@ class Zadanie:
         self.z_widgetu = ""    # przyszło z kliknięcia w widgecie o tym tytule, a nie z ust użytkownika
         self.wpisane = ""      # ostatni tekst wpisany w tym zadaniu: przy „Wyślij” widać go w dymku
         self.ostatnio, self.pisal = "", False   # to samo o każdym polu, także o pasku adresu; pisal: następny kawałek trafi w to samo miejsce
+        self.linia, self.linia_pewna = "", False   # co Sowa wpisała w tej linii terminala i czy to na pewno cała linia
         self.plik = None       # upuszczony na Sowę i wysłany z tym poleceniem: wraca, gdy wiadomość przepadnie
         self.wznowione = False # połączenie z modelem urwało się w środku i Sowa próbuje drugi raz
         self.odmowy: list[str] = []   # pytania, na które użytkownik odpowiedział „nie”
@@ -2170,6 +2190,37 @@ class Sowa2:
 
     def potwierdz(self, z: Zadanie, pulpit: Pulpit, context) -> bool:
         """Wywoływane przez SDK przed każdą akcją. Ryzykowne pokazuje kursorem i pyta na wyspie; odpowiadasz głosem."""
+        linia = z.linia, z.linia_pewna
+        wolno = self.rozwaz(z, pulpit, context)
+        if not wolno:   # nic nie zostało wpisane, więc w linii terminala stoi to, co stało
+            z.linia, z.linia_pewna = linia
+        return wolno
+
+    def w_linii(self, z: Zadanie, context, nazwa: str, dane: dict, klawisze: set, tekst: str, cel: str) -> tuple[bool, str]:
+        """Co ta akcja zrobi z linią terminala: (czy może coś wykonać, pytanie). Pamięta, co w tej linii stoi, bo „rm -rf ” i „~⏎” wpisane osobno to jedno polecenie."""
+        przed, pewna = ("", False) if cel and nazwa == "type" else (z.linia, z.linia_pewna)   # wpisanie w pole po nazwie najpierw w nie klika
+        ctrl, enter = bool(klawisze & {"ctrl", "control"}), nazwa != "type" and bool(klawisze & {"return", "enter"})
+        litery = klawisze - {"ctrl", "control", "cmd", "shift", "option", "alt"}
+        wkleja = nazwa == "key" and ("v" in litery and (ctrl or "cmd" in klawisze) or "insert" in litery) or nazwa == "middle_click" or nazwa in (*KLIKI, "menu") and WKLEJ.match(cel) is not None
+        nowe = tekst if nazwa == "type" else rece.schowek() if wkleja else ""
+        ukryte = any(map(niewidoczny, nowe))
+        if nowe or wkleja:
+            koniec = max(nowe.rfind("\n"), nowe.rfind("\r")) + 1
+            z.linia, z.linia_pewna = (nowe[koniec:], True) if koniec else (przed + nowe, pewna and not ukryte)
+        elif enter or ctrl and litery == {"c"}:
+            z.linia, z.linia_pewna = "", True
+        else:   # strzałka, tabulator albo klik mogły zmienić linię tak, że już nie wiadomo, co w niej jest
+            z.linia, z.linia_pewna = "", False
+        if not (enter or ukryte or nazwa == "key" and ctrl and not wkleja and not litery <= NIEGROZNE_CTRL) or not self.w_konsoli(context):
+            return False, ""
+        stoi = None
+        if not cel and isinstance(w := (dostepnosc.fokus() or {}).get("wartosc"), str):
+            stoi = w.rstrip("\r\n").rpartition("\n")[2]
+            if przed:
+                stoi = stoi.rstrip().removesuffix(przed.rstrip())
+        return True, o_polecenie(przed + nowe, pewna, stoi, "⏎" if enter or nazwa != "key" else klawisze_na_znaki("+".join(rece.nazwy_klawiszy(dane.get("text", "")))))
+
+    def rozwaz(self, z: Zadanie, pulpit: Pulpit, context) -> bool:
         nazwa = context.member
         dane = context.input.to_dict() if hasattr(context.input, "to_dict") else {}
         if nazwa in BEZ_SKUTKOW:
@@ -2189,7 +2240,7 @@ class Sowa2:
             z.pisal = False
         strona = self.wejdzie_na(z, nazwa) if klawisze & {"return", "enter"} or "\n" in szukane else ""
         # Enter w terminalu wykonuje polecenie, a podrzucić je mógł tekst z ekranu. Każde pokazujemy w całości i pytamy o nie człowieka: ani wcześniejsza zgoda, ani tryb auto tu nie starczą.
-        konsola = (bool(klawisze & {"return", "enter"}) or "\n" in tekst) and self.w_konsoli(context)
+        konsola, w_terminalu = self.w_linii(z, context, nazwa, dane, klawisze, tekst, cel)
         if strona or konsola:   # wejście na taki adres z paska przeglądarki to to samo co linia „otwórz https://…”
             grozi = "nieodwracalne"
         slowa = "\n".join([*([z.pora.prosba] if z.pora else []), z.polecenie, *z.dopowiedziane])   # prośba, bo zapis modelu mógł zgubić „ale nie wysyłaj”
@@ -2274,7 +2325,7 @@ class Sowa2:
         if self.arg.tekst:  # test bez mikrofonu: nie robimy ryzykownych rzeczy
             z.zapisz(f"  (pominięte bez zgody: {nazwa} {dane})")
             return False
-        pt, pytanie = None, o_polecenie(tekst or z.ostatnio) if konsola else self.o_co_pyta(context, nazwa, dane, klawisze, cel, tekst or szukane, strona)
+        pt, pytanie = None, w_terminalu if konsola else self.o_co_pyta(context, nazwa, dane, klawisze, cel, tekst or szukane, strona)
         if not strona and nazwa not in ("key", "type"):
             pt = getattr(context, "punkt", None)
             if dane.get("coordinate"):
@@ -2313,7 +2364,7 @@ class Sowa2:
             if mowi == "wstrzymaj":
                 return False
             if not mowi:
-                if klucz and not strona:
+                if klucz and not strona and not konsola:
                     z.zgody.add(klucz)
                 return True
         dane_pytania = {"x": self.w_bok(pt), "punkt": pt}
@@ -2362,7 +2413,7 @@ class Sowa2:
                 if zgoda and cofnie:
                     self.zamykanie = z.polecenie
                 # Zgoda na ten adres nie jest zgodą na każdy Enter, a zgoda na jedno ⌘⌫ na skasowanie następnego pliku z listy
-                if zgoda and klucz and not strona and (not klawisze & {"delete", "backspace"} or ryzyko.KILKA.search(slowa)):
+                if zgoda and klucz and not strona and not konsola and (not klawisze & {"delete", "backspace"} or ryzyko.KILKA.search(slowa)):
                     z.zgody.add(klucz)
                 if zgoda and gdziekolwiek:  # siedem „Kliknąć tutaj?” pod rząd w jednym arkuszu (23.12.2026): jedna zgoda starcza na zadanie
                     z.zgody.add("gdziekolwiek")

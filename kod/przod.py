@@ -19,6 +19,8 @@ NAJMNIEJSZE = 40      # niższe są tylko paski menu i ikony na nich
 SWIEZY_S = 15         # tak młody program może jeszcze nie zdążyć pokazać okna
 ODDAJE_S = 0.6
 
+TERMINALE = re.compile(r"(?:terminal|iterm2?|warp|ghostty|kitty|alacritty|wezterm|hyper|tabby)\b", re.I)   # wklejone linie wykonują się tu od razu
+
 
 def przedni_pid() -> int:
     import tlo   # tutaj, bo tlo samo korzysta z modułów, które pytają o przód

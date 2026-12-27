@@ -233,6 +233,10 @@ def prosto(pid: int, tekst: str):
     tlo.pisz(pid, tekst, po_znaku=True, pauza_s=PAUZA_WWW_S)
 
 
+def schowek() -> str:
+    return str(AppKit.NSPasteboard.generalPasteboard().stringForType_(AppKit.NSPasteboardTypeString) or "")
+
+
 def wklej(tekst: str, odczekaj_s: float = 0.3, doszlo=None):
     """Wpisanie przez schowek, gdy zdarzenia klawiatury nie dotarły do pola. Poprzednia zawartość schowka wraca na miejsce, gdy tekst widać
     w polu (doszlo), najpóźniej po odczekaj_s."""

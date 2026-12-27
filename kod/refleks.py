@@ -25,6 +25,7 @@ from anthropic.tools import ToolError
 from PIL import Image
 
 import do_sesji
+import przod
 import refleks_pamiec
 import refleks_pyta
 import refleks_raport
@@ -626,6 +627,8 @@ class Refleks:
                     to_samo_okno(dane, pulpit.ekran, sowa.okna_modelu)
                 dane["strona"] = strona_modelu(sowa.widok_modelu, dane, sowa.okna_modelu[1])
                 dane["kto"] = czyje(dane["pid"], tlo._lista_okien())
+                if przod.TERMINALE.match(dane["kto"]):   # program odruchu pisze sam, bez pytania, a tu każda linia to polecenie
+                    raise ToolError("W terminalu refleks nie działa: polecenia wpisuj zwykłymi krokami, użytkownik zobaczy każde i się zgodzi.")
                 if zapisany and not obszar and refleks_pamiec.klucz(zapisany["miejsce"]) != refleks_pamiec.klucz(miejsce(dane)):
                     raise ToolError(f"Program „{zapisany['nazwa']}” powstał w {zapisany['miejsce'] or 'nieznanym miejscu'}, a teraz z przodu jest {miejsce(dane) or 'coś innego'}, więc nie ruszył. Jeśli to na pewno ta sama rzecz, podaj też obszar.")
                 if w := self.wzor:
