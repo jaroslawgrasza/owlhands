@@ -656,7 +656,7 @@ class PoNazwie:
     def klik_nazwa(self, typ: str, nazwa: str, przy: str = "", text: str | None = None, albo=()) -> str:
         e, nazwa = self._szukaj(nazwa, przy, albo=albo)
         self._rozlicz()
-        e = self._za_zgoda(typ, e, nazwa, przy)
+        e = self._za_zgoda("right_click" if typ == "left_click" and {"ctrl", "control"} & set(rece.nazwy_klawiszy(text)) else typ, e, nazwa, przy)   # klik z ctrl otwiera menu tak samo jak prawy
         self._zapamietaj()
         przed = self.s.przed
         lista = nazwy.lista_z(e, przed) if przed is not None and typ != "right_click" else None

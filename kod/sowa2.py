@@ -265,6 +265,8 @@ OD_ZGODY = re.compile(r"\W*(?:no\W+)?(?:tak|jasne|pewnie|dobra|okej|ok|potwierdz
 TERMINALE = przod_mod.TERMINALE
 ZACHETA = re.compile(r"[^$%#>❯➜»λ;|&]*[$%#>❯➜»λ]\s*")   # cała linia to sama zachęta, a po jej znaku nic nie stoi; gdy to nie jest pewne, linię widać w pytaniu
 WKLEJ = re.compile(r"\W*(?:wklej|paste)", re.I)
+TYLKO_WKLEJ = re.compile(r"\W*(?:wklej|paste)(?:\W+(?:tekst|text|jako|as|zwykły|plain|cmd|command|v))*\W*", re.I)   # „Wklej zaznaczenie” wkleja coś innego niż schowek
+OTWIERA_MENU = {"AXMenuBarItem", "AXMenuButton", "AXPopUpButton"}
 NIEGROZNE_CTRL = {"a", "b", "c", "e", "f", "k", "l", "n", "p", "r", "u", "w", "z"}   # chodzą po linii, kasują ją albo przerywają; każdy inny, na przykład ctrl+j, może ją wykonać
 KONSOLA = re.compile(r"terminal|konsol|console|\bshell\b|\brepl\b|powershell", re.I)   # pole w edytorze kodu albo w przeglądarce, które też jest terminalem
 ZEGAR = re.compile(r"[\d:.,%]+")   # to zmienia się w nazwach samo
@@ -324,6 +326,10 @@ def czy_wyciszony() -> bool:
     return plik_wyciszenia().exists()
 
 
+class NieWTerminalu(Exception):
+    """Nie da się pokazać w pytaniu, co by się wykonało, więc Sowa tego nie robi i mówi modelowi, jak zrobić to samo na widoku."""
+
+
 class Przerwane(ToolsetUsageError):
     """„Stop” albo nowe polecenie. Jedyny rodzaj wyjątku, który od razu kończy cały bieg narzędzi."""
 
@@ -368,9 +374,10 @@ def widoczne_znaki(tekst: str) -> str:
 
 def o_polecenie(tekst: str, pewna: bool = True, stoi: str | None = None, klawisz: str = "⏎") -> str:
     """Polecenie w terminalu widać całe, a z bardzo długiego początek, koniec i to, ile brakuje: zgoda na coś uciętego po cichu nie jest zgodą na całość.
-    stoi: co przed nim widać w terminalu, None: terminal tego nie mówi. pewna: Sowa sama zaczęła tę linię, więc nic tam nie stoi; liczy się tylko, gdy tego nie widać."""
+    stoi: co przed nim widać w terminalu, None: terminal tego nie mówi. pewna: Sowa sama zaczęła tę linię, więc może w niej stać tylko zachęta. Bez tej pewności
+    zachętę też pokazujemy: z samego wyglądu nie da się jej odróżnić od cudzego polecenia, które kończy się takim samym znakiem."""
     cale = dziupla_mod.cytat_wyslania(widoczne_znaki(tekst.rstrip("\r\n")))
-    if pewna if stoi is None else not stoi.strip() or ZACHETA.fullmatch(stoi):
+    if pewna and (stoi is None or ZACHETA.fullmatch(stoi)) or stoi is not None and not stoi.strip():
         przed = ""
     else:
         przed = f" W tej linii stoi już: {dziupla_mod.cytat_wyslania(widoczne_znaki(stoi))}" if stoi else " Nie widzę, czy coś w tej linii już stoi."
@@ -474,6 +481,8 @@ class Zadanie:
         self.ostatnio, self.pisal = "", False   # to samo o każdym polu, także o pasku adresu; pisal: następny kawałek trafi w to samo miejsce
         self.linia, self.linia_pewna, self.linia_gdzie = "", False, None   # co Sowa wpisała w tej linii terminala, czy to na pewno cała linia i w którym terminalu
         self.wklejane = None   # schowek, który za chwilę trafi do terminala: ma być ten sam, który widział użytkownik
+        self.klik_w_konsoli = None   # w jaki punkt terminala zaraz kliknie
+        self.menu_w_konsoli = None   # w którym programie otworzyła menu nad terminalem: zabiera ono fokus, więc dopóki wisi, nie widać, gdzie trafi „Wklej”
         self.plik = None       # upuszczony na Sowę i wysłany z tym poleceniem: wraca, gdy wiadomość przepadnie
         self.wznowione = False # połączenie z modelem urwało się w środku i Sowa próbuje drugi raz
         self.odmowy: list[str] = []   # pytania, na które użytkownik odpowiedział „nie”
@@ -2191,12 +2200,14 @@ class Sowa2:
 
     def potwierdz(self, z: Zadanie, pulpit: Pulpit, context) -> bool:
         """Wywoływane przez SDK przed każdą akcją. Ryzykowne pokazuje kursorem i pyta na wyspie; odpowiadasz głosem."""
-        linia, z.wklejane = (z.linia, z.linia_pewna, z.linia_gdzie), None
+        linia, z.wklejane, z.klik_w_konsoli = (z.linia, z.linia_pewna, z.linia_gdzie, z.menu_w_konsoli), None, None
         wolno = self.rozwaz(z, pulpit, context)
+        if wolno and z.wklejane is None and z.klik_w_konsoli and WKLEJ.match(dostepnosc.nazwa_pod(*z.klik_w_konsoli)):
+            wolno, z.czemu_nie = False, "Zanim kliknęłam, pod tym punktem pojawiło się „Wklej”, więc nic nie zrobiłam. Obejrzyj ekran i spróbuj jeszcze raz."
         if wolno and z.wklejane is not None and rece.schowek() != z.wklejane:
             wolno, z.czemu_nie = False, "W czasie pytania zmienił się schowek, więc nic nie wkleiłam. Wpisz polecenie wprost albo spróbuj jeszcze raz."
         if not wolno:   # nic nie zostało wpisane, więc w linii terminala stoi to, co stało
-            z.linia, z.linia_pewna, z.linia_gdzie = linia
+            z.linia, z.linia_pewna, z.linia_gdzie, z.menu_w_konsoli = linia
         return wolno
 
     def w_linii(self, z: Zadanie, pulpit, context, nazwa: str, dane: dict, klawisze: set, tekst: str, cel: str) -> tuple[bool, str]:
@@ -2205,12 +2216,30 @@ class Sowa2:
         litery, klika = klawisze - {"ctrl", "control", "cmd", "shift", "option", "alt"}, nazwa in KLIKI
         wkleja = nazwa == "key" and ("v" in litery and (ctrl or "cmd" in klawisze) or "insert" in litery)
         niepewne = nazwa == "key" and ctrl and not wkleja and not litery <= NIEGROZNE_CTRL
-        if not (nazwa == "type" or enter or wkleja or niepewne or TERMINALE.match(self.program_z_przodu() or "")) or not self.w_konsoli(context):
+        wybiera, punkt, na_co, rola = klika or nazwa == "menu", getattr(context, "punkt", None), cel, getattr(context, "rola", "")
+        if wybiera and dane.get("coordinate"):
+            try:
+                punkt = pulpit._pt(dane["coordinate"])
+                pod = self.element_w_punkcie(*punkt) or {}
+                na_co, rola = cel or pod.get("nazwa", ""), rola or pod.get("rola", "")
+            except ToolError:   # punkt poza ekranem: sam klik zaraz to powie
+                punkt = None
+        teraz = dostepnosc.nazwa_pod(*punkt) if wybiera and punkt else na_co   # lista nazw bywa sprzed poprzedniego kliknięcia, więc liczy się też to, co leży tam teraz
+        z_menu, z.menu_w_konsoli = z.menu_w_konsoli is not None and z.menu_w_konsoli == przod_mod.przedni_pid(), None
+        if z_menu and nazwa in ("key", "type"):
+            if litery & {"escape", "esc"}:
+                return False, ""
+            raise NieWTerminalu("Nad terminalem jest otwarte menu i klawisze trafiłyby w nie. Wybierz pozycję kliknięciem albo zamknij menu (skrót Escape), dopiero potem pisz.")
+        if not (wybiera or nazwa == "type" or enter or wkleja or niepewne or TERMINALE.match(self.program_z_przodu() or "")) or not (z_menu and wybiera or self.w_konsoli(context, f"{na_co}\n{teraz}" if wybiera else None)):
             z.linia, z.linia_pewna, z.linia_gdzie = "", False, None   # akcja poza terminalem, a w nim mogło się tymczasem zmienić wszystko
             return False, ""
-        if (klika or nazwa == "menu") and nazwa != "right_click":
-            na_co = cel or (self.cel_w_punkcie(*pulpit._pt(dane["coordinate"])) if dane.get("coordinate") else "")
-            wkleja = nazwa == "middle_click" or WKLEJ.match(na_co) is not None or not na_co   # klik w coś bez nazwy mógł trafić w „Wklej”
+        if nazwa == "right_click" or klika and (rola in OTWIERA_MENU or {"ctrl", "control"} & set(rece.nazwy_klawiszy(dane.get("text")))):
+            z.menu_w_konsoli = przod_mod.przedni_pid()
+        elif wybiera:   # klik w coś bez nazwy mógł trafić w „Wklej”
+            wkleja = any(map(WKLEJ.match, (na_co, teraz))) or not (cel or teraz)
+            z.klik_w_konsoli = punkt
+        if nazwa == "middle_click" or wkleja and (nazwa == "key" and "shift" in klawisze or any(WKLEJ.match(n) and not TYLKO_WKLEJ.fullmatch(n) for n in (na_co, teraz))):
+            raise NieWTerminalu("To wkleja do terminala coś innego niż schowek, na przykład zaznaczenie, i nie widać z góry co. Skopiuj to i wklej skrótem cmd+v albo wpisz polecenie wprost.")
         pole = dostepnosc.fokus() or {}
         gdzie = przod_mod.przedni_pid(), pole.get("nazwa"), pole.get("ramka")
         przed, pewna = (z.linia, z.linia_pewna) if gdzie == z.linia_gdzie and not (cel and nazwa == "type") else ("", False)   # wpisanie w pole po nazwie najpierw w nie klika
@@ -2228,7 +2257,7 @@ class Sowa2:
         if not (enter or ukryte or niepewne):
             return False, ""
         stoi = None
-        if not cel and isinstance(w := pole.get("wartosc"), str):
+        if (wybiera or not cel) and isinstance(w := pole.get("wartosc"), str):
             stoi = w.rstrip("\r\n").rpartition("\n")[2]
             if przed:
                 stoi = stoi.rstrip().removesuffix(przed.rstrip())
@@ -2254,7 +2283,11 @@ class Sowa2:
             z.pisal = False
         strona = self.wejdzie_na(z, nazwa) if klawisze & {"return", "enter"} or "\n" in szukane else ""
         # Enter w terminalu wykonuje polecenie, a podrzucić je mógł tekst z ekranu. Każde pokazujemy w całości i pytamy o nie człowieka: ani wcześniejsza zgoda, ani tryb auto tu nie starczą.
-        konsola, w_terminalu = self.w_linii(z, pulpit, context, nazwa, dane, klawisze, tekst, cel)
+        try:
+            konsola, w_terminalu = self.w_linii(z, pulpit, context, nazwa, dane, klawisze, tekst, cel)
+        except NieWTerminalu as e:
+            z.czemu_nie = str(e)
+            return False
         if strona or konsola:   # wejście na taki adres z paska przeglądarki to to samo co linia „otwórz https://…”
             grozi = "nieodwracalne"
         slowa = "\n".join([*([z.pora.prosba] if z.pora else []), z.polecenie, *z.dopowiedziane])   # prośba, bo zapis modelu mógł zgubić „ale nie wysyłaj”
@@ -2345,7 +2378,8 @@ class Sowa2:
             if dane.get("coordinate"):
                 pt = pulpit._pt(dane["coordinate"])
                 cel = cel or self.cel_w_punkcie(*pt)
-                pytanie = f"Kliknąć {cytat(cel)}?" if cel else "Kliknąć tutaj?"
+                if not konsola:   # w terminalu pytanie jest o polecenie, a nie o przycisk, który je wkleja
+                    pytanie = f"Kliknąć {cytat(cel)}?" if cel else "Kliknąć tutaj?"
             # Miejsce wskazuje oko. Prawdziwy kursor stałby tam, dopóki nie padnie odpowiedź, więc najeżdżamy tylko własną myszką.
             if pt is not None and not self.arg.na_sucho and (rece.swoja is None or rece.swoja.bez_kursora(*pt)):
                 pulpit.ustap(pt)
@@ -2358,7 +2392,7 @@ class Sowa2:
             """Co stoi pod tym punktem albo który program dostanie klawisze: pytanie może wisieć pół minuty, a w tym czasie wszystko się przestawia."""
             if dane.get("coordinate"):
                 return dostepnosc.nazwa_pod(*pt)
-            return przod_mod.przedni_pid() if klawisze and nazwa in ("key", "type") else None
+            return przod_mod.przedni_pid() if konsola or klawisze and nazwa in ("key", "type") else None
 
         def to_samo() -> bool:
             jest = trafi_w()
@@ -2369,7 +2403,7 @@ class Sowa2:
             mialo = bylo if bylo or not jest else cel   # gdy przy pytaniu milczał, liczy się to, o co było pytanie
             return nazwy.norm(ZEGAR.sub("", jest)) == nazwy.norm(ZEGAR.sub("", mialo))
         bylo = trafi_w()
-        if cel and isinstance(bylo, str) and (teraz := grozniejszy(cel, bylo, slowa)) != cel:   # Sowa ustępowała kursora, a ekran szedł dalej
+        if cel and not konsola and isinstance(bylo, str) and (teraz := grozniejszy(cel, bylo, slowa)) != cel:   # Sowa ustępowała kursora, a ekran szedł dalej
             pytanie = f"Kliknąć {cytat(teraz)}?"
         spoznione, z.zgoda_na = z.zgoda_na, None
         if spoznione is not None and to_samo_pytanie(spoznione, (pytanie, pt)):
@@ -2383,7 +2417,7 @@ class Sowa2:
                 return True
         dane_pytania = {"x": self.w_bok(pt), "punkt": pt}
         wysyla = ryzyko.WYSYLANIE.search(f"{slowa} {cel}") is not None and (bool(klawisze & {"return", "enter"}) or nazwa in KLIKI) or nazwa == "sesja"
-        if wysyla and (tresc := z.wpisane if not tekst or tekst in z.wpisane else tekst).strip():   # treść widać w całości, zanim pójdzie w świat, a pytanie przy niej jest krótkie
+        if wysyla and not konsola and (tresc := z.wpisane if not tekst or tekst in z.wpisane else tekst).strip():   # treść widać w całości, zanim pójdzie w świat, a pytanie przy niej jest krótkie
             dane_pytania |= {"dymek": dziupla_mod.cytat_wyslania(tresc), "krotko": pytanie if cel or nazwa == "sesja" else "Wysłać to?"}
         with self.zamek:  # jak w pokaz_akcje: przerwane zadanie nie zostawi pytania na wyspie
             if z.stop.is_set():
@@ -2608,10 +2642,13 @@ class Sowa2:
             rola, nazwa = pole.get("rola") or "", pole.get("nazwa") or ""
         return rola in nazwy.POLA and KONSOLA.search(nazwa) is None and TERMINALE.match(self.program_z_przodu()) is None
 
-    def w_konsoli(self, context) -> bool:
-        """Czy Enter wykona tu polecenie: w terminalu, a także w jego panelu w edytorze kodu i w konsoli przeglądarki."""
+    def w_konsoli(self, context, na_co: str | None = None) -> bool:
+        """Czy Enter wykona tu polecenie: w terminalu, a także w jego panelu w edytorze kodu i w konsoli przeglądarki. na_co: w co trafia klik; „Wklej” wkleja tam,
+        gdzie stoi kursor, więc przy kliku liczy się jedno i drugie."""
         if TERMINALE.match(self.program_z_przodu() or ""):
             return True
+        if na_co is not None:
+            return KONSOLA.search(f"{na_co}\n{(dostepnosc.fokus() or {}).get('nazwa') or ''}") is not None
         nazwa = getattr(context, "cel", "") if getattr(context, "rola", "") else (dostepnosc.fokus() or {}).get("nazwa") or ""
         return KONSOLA.search(nazwa) is not None
 

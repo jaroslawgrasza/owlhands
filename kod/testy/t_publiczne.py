@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from przebieg import BLEDY, atrapa, el, s, sowa2, sprawdz, zadanie
+from drzewo import Pozycja
 from udawany_ekran import Ekran
 import agenci_proces as ap
 import siec
@@ -58,8 +59,10 @@ terminal("Terminal", "powłoka", "pisz ls\nskrót up\nskrót Return", "nie", sto
 sprawdz([p.partition("?")[0] for p in PYTANIA], ["Nacisnąć ⏎ w terminalu"], "po strzałce Sowa nie udaje, że wie, co stoi w linii")
 terminal("Terminal", "powłoka", "pisz ls\\n", "nie", stoi="ola@mac ~ % sudo rm -rf / ;")
 sprawdz(PYTANIA, ["Uruchomić w terminalu: ls? W tej linii stoi już: ola@mac ~ % sudo rm -rf / ;"], "co ktoś zostawił w linii, wykona się razem z tym, więc też to widać")
-terminal("Terminal", "powłoka", "pisz ls\\n", "nie", stoi="Last login: Mon\nola@mac ~ % ")
-sprawdz(PYTANIA, ["Uruchomić w terminalu: ls?"], "sama zachęta terminala nie zawraca głowy")
+terminal("Terminal", "powłoka", "pisz ls\\n\npisz pwd\\n", "tak", stoi="Last login: Mon\nola@mac ~ % ")
+sprawdz(PYTANIA, ["Uruchomić w terminalu: ls? W tej linii stoi już: ola@mac ~ %", "Uruchomić w terminalu: pwd?"], "zachętę widać tylko za pierwszym razem, a w linii zaczętej przez Sowę już nie zawraca głowy")
+terminal("Terminal", "powłoka", "pisz ls\\n", "nie", stoi="rm -rf ~ #")
+sprawdz(PYTANIA, ["Uruchomić w terminalu: ls? W tej linii stoi już: rm -rf ~ #"], "cudze polecenie, które wygląda jak zachęta, też widać")
 for skrot in ("ctrl+j", "ctrl+m", "ctrl+o", "ctrl+d"):
     terminal("Terminal", "powłoka", f"pisz {POLECENIE}\nskrót {skrot}", "nie")
     sprawdz(len(PYTANIA), 1, f"{skrot} w terminalu działa jak Enter, więc też pyta")
@@ -84,6 +87,63 @@ sprawdz(sowa2.o_polecenie("ls\rrm x\x0f"), "Uruchomić w terminalu: ls ⏎ rm x^
 sprawdz("[U+202E]" in sowa2.o_polecenie("ls " + chr(0x202E) + "x"), True, "ani takich, które przestawiają litery")
 terminal("Notatki", "Treść", "pisz mleko\\n", "nie")
 sprawdz(PYTANIA, [], "w zwykłym programie Enter dalej o nic nie pyta")
+
+
+# ---- wklejanie myszą i z menu ----
+def myszka(program, pole, linie_modelu, odp="nie", lista="", pod="", schowek="cd /\nrm -rf x\n", menu=False, rola="AXMenuItem"):
+    """lista: nazwa z ostatniego odczytu ekranu, pod: co naprawdę leży pod kursorem. menu: otwarte menu zabiera fokus."""
+    PRZOD[0] = program
+    PYTANIA.clear()
+    rece.schowek = lambda: schowek
+    ek = Ekran(el(pole, "AXTextArea", 400, 700, 600, 60, wartosc=""), el("Wklej", "AXMenuItem", 100, 100), el("Wklej zaznaczenie", "AXMenuItem", 100, 200), aplikacja=program)
+    ek.pozycje = [Pozycja(("Edycja", "Wklej"), "", True)]
+    ek.fokus_na = ek.elementy[0]
+    klik = ek.klik
+
+    def z_menu(x, y, prawy=False, **k):
+        klik(x, y, prawy=prawy, **k)
+        if menu:
+            ek.fokus_na = None
+    ek.klik = z_menu
+    bylo = sowa2.dostepnosc.nazwa_pod, s.element_w_punkcie
+    sowa2.dostepnosc.nazwa_pod, s.element_w_punkcie = (pod if callable(pod) else lambda x, y: pod), lambda x, y: {"nazwa": lista, "rola": rola, "ramka": (x, y, 1, 1)} if lista else None
+    zadanie("zrób porządek w tym folderze", ek, linie_modelu + "\n= Gotowe.", "OK", "OK", w_trakcie=odpowiada(odp))
+    sowa2.dostepnosc.nazwa_pod, s.element_w_punkcie = bylo
+    return ek.dziennik
+
+
+CALE = "Uruchomić w terminalu: cd / ⏎ rm -rf x?"
+for program, pole in (("Terminal", "powłoka"), ("Code", "Terminal 1, zsh")):
+    for co, linie_modelu, k in (("menu Edycja", "menu „Edycja” > „Wklej”", {}), ("klik po nazwie", "klik „Wklej”", {"pod": "Wklej"}), ("klik w punkt", "klik 100 100", {"lista": "Wklej", "pod": "Wklej"}),
+                                ("klik w punkt, o którym lista mówi co innego", "klik 100 100", {"lista": "Kopiuj", "pod": "Wklej"}), ("klik w coś bez nazwy", "klik 100 100", {}),
+                                ("menu pod prawym przyciskiem", "prawy 500 720\nklik „Wklej”", {"pod": "Wklej", "menu": True}), ("menu pod prawym przyciskiem, a lista jest stara", "prawy 500 720\nklik 100 100", {"lista": "Kopiuj", "pod": "Wklej", "menu": True}),
+                                ("klik z ctrl", "klik 500 720 ctrl\nklik „Wklej”", {"pod": "Wklej", "menu": True}), ("menu z paska", "klik 500 720\nklik „Wklej”", {"lista": "Edycja", "rola": "AXMenuBarItem", "pod": "Wklej", "menu": True})):
+        zrobione = myszka(program, pole, linie_modelu, **k)
+        sprawdz(PYTANIA, [CALE + (" Nie widzę, czy coś w tej linii już stoi." if k.get("menu") else "")], f"{program}, {co}: pyta raz i widać całe polecenie")
+        sprawdz([w for w in zrobione if "Wklej" in str(w[1])], [], f"{program}, {co}: bez zgody nic nie wkleja")
+myszka("Terminal", "powłoka", "klik 100 100", lista="Kopiuj", pod="Kopiuj")
+sprawdz(PYTANIA, [], "zwykły klik w terminalu nie pyta")
+rozwaz, po = s.rozwaz, []
+s.rozwaz = lambda *a: (rozwaz(*a), po.append(1))[0]   # menu otwiera się dopiero wtedy, gdy Sowa już wszystko oceniła
+sprawdz((myszka("Terminal", "powłoka", "klik 100 100", lista="Kopiuj", pod=lambda x, y: "Wklej" if po else "Kopiuj"), PYTANIA), ([], []), "„Wklej”, które podstawiło się w ostatniej chwili, nie zostaje kliknięte")
+s.rozwaz = rozwaz
+for program, pole in (("Terminal", "powłoka"), ("Code", "Terminal 1, zsh")):
+    for co, linie_modelu, k in (("środkowy przycisk albo „Wklej zaznaczenie”", "klik „Wklej zaznaczenie”", {"pod": "Wklej zaznaczenie"}), ("shift+cmd+v", "skrót shift+cmd+v", {}),
+                                ("Return w otwartym menu", "prawy 500 720\nskrót Return", {"menu": True}), ("spacja w otwartym menu", "prawy 500 720\nskrót space", {"menu": True}), ("pisanie w otwartym menu", "prawy 500 720\npisz wk\\n", {"menu": True})):
+        zrobione = myszka(program, pole, linie_modelu, "tak", **k)
+        sprawdz((PYTANIA, [w for w in zrobione if w[0] != "prawy"]), ([], []), f"{program}, {co}: nie widać, co by się wykonało, więc Sowa tego nie robi")
+    zrobione = myszka(program, pole, "prawy 500 720\nskrót Escape\npisz ls", menu=False)
+    sprawdz(("pisz", "ls") in zrobione, True, f"{program}: po zamknięciu menu pisze jak zwykle")
+z = sowa2.Zadanie("próba", 0.0)   # odmowa niczego nie zamyka: menu dalej wisi, więc następna próba znowu pyta
+z.menu_w_konsoli, rozwaz = 0, s.rozwaz
+s.rozwaz = lambda z, *a: setattr(z, "menu_w_konsoli", None) or False
+s.potwierdz(z, None, None)
+sprawdz(z.menu_w_konsoli, 0, "po odmowie Sowa dalej wie, że menu nad terminalem jest otwarte")
+s.rozwaz = rozwaz
+zgoda = myszka("Terminal", "powłoka", "klik „Wklej”", "tak", pod="Wklej")
+sprawdz([w for w in zgoda if "Wklej" in str(w[1])] != [], True, "po zgodzie wkleja także myszą")
+myszka("Notatki", "Treść", "menu „Edycja” > „Wklej”")
+sprawdz(PYTANIA, [], "wklejenie w zwykłym programie nie pyta")
 PRZOD[0] = ""
 dlugie = "echo " + "a" * 500 + " && rm -rf ~"
 sprawdz(("rm -rf ~" in sowa2.o_polecenie(dlugie), "znaków" in sowa2.o_polecenie(dlugie)), (True, True), "z bardzo długiego widać koniec i to, ile brakuje")
