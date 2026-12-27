@@ -117,7 +117,8 @@ for program, pole in (("Terminal", "powłoka"), ("Code", "Terminal 1, zsh")):
     for co, linie_modelu, k in (("menu Edycja", "menu „Edycja” > „Wklej”", {}), ("klik po nazwie", "klik „Wklej”", {"pod": "Wklej"}), ("klik w punkt", "klik 100 100", {"lista": "Wklej", "pod": "Wklej"}),
                                 ("klik w punkt, o którym lista mówi co innego", "klik 100 100", {"lista": "Kopiuj", "pod": "Wklej"}), ("klik w coś bez nazwy", "klik 100 100", {}),
                                 ("menu pod prawym przyciskiem", "prawy 500 720\nklik „Wklej”", {"pod": "Wklej", "menu": True}), ("menu pod prawym przyciskiem, a lista jest stara", "prawy 500 720\nklik 100 100", {"lista": "Kopiuj", "pod": "Wklej", "menu": True}),
-                                ("klik z ctrl", "klik 500 720 ctrl\nklik „Wklej”", {"pod": "Wklej", "menu": True}), ("menu z paska", "klik 500 720\nklik „Wklej”", {"lista": "Edycja", "rola": "AXMenuBarItem", "pod": "Wklej", "menu": True})):
+                                ("klik z ctrl", "klik 500 720 ctrl\nklik „Wklej”", {"pod": "Wklej", "menu": True}), ("dwuklik z ctrl po nazwie", f"dwuklik „{pole}” ctrl\nklik „Wklej”", {"pod": "Wklej", "menu": True}),
+                                ("podmenu", "prawy 500 720\nklik 300 300\nklik „Wklej”", {"lista": "Edycja", "pod": lambda x, y: "Wklej" if y < 200 else "Edycja", "menu": True}), ("menu z paska", "klik 500 720\nklik „Wklej”", {"lista": "Edycja", "rola": "AXMenuBarItem", "pod": "Wklej", "menu": True})):
         zrobione = myszka(program, pole, linie_modelu, **k)
         sprawdz(PYTANIA, [CALE + (" Nie widzę, czy coś w tej linii już stoi." if k.get("menu") else "")], f"{program}, {co}: pyta raz i widać całe polecenie")
         sprawdz([w for w in zrobione if "Wklej" in str(w[1])], [], f"{program}, {co}: bez zgody nic nie wkleja")
@@ -129,16 +130,16 @@ sprawdz((myszka("Terminal", "powłoka", "klik 100 100", lista="Kopiuj", pod=lamb
 s.rozwaz = rozwaz
 for program, pole in (("Terminal", "powłoka"), ("Code", "Terminal 1, zsh")):
     for co, linie_modelu, k in (("środkowy przycisk albo „Wklej zaznaczenie”", "klik „Wklej zaznaczenie”", {"pod": "Wklej zaznaczenie"}), ("shift+cmd+v", "skrót shift+cmd+v", {}),
-                                ("Return w otwartym menu", "prawy 500 720\nskrót Return", {"menu": True}), ("spacja w otwartym menu", "prawy 500 720\nskrót space", {"menu": True}), ("pisanie w otwartym menu", "prawy 500 720\npisz wk\\n", {"menu": True})):
+                                ("Return w otwartym menu", "prawy 500 720\nskrót Return", {"menu": True}), ("spacja w otwartym menu", "prawy 500 720\nskrót space", {"menu": True}), ("Escape razem z Return", "prawy 500 720\nskrót escape+Return", {"menu": True}), ("pisanie w otwartym menu", "prawy 500 720\npisz wk\\n", {"menu": True})):
         zrobione = myszka(program, pole, linie_modelu, "tak", **k)
         sprawdz((PYTANIA, [w for w in zrobione if w[0] != "prawy"]), ([], []), f"{program}, {co}: nie widać, co by się wykonało, więc Sowa tego nie robi")
     zrobione = myszka(program, pole, "prawy 500 720\nskrót Escape\npisz ls", menu=False)
     sprawdz(("pisz", "ls") in zrobione, True, f"{program}: po zamknięciu menu pisze jak zwykle")
 z = sowa2.Zadanie("próba", 0.0)   # odmowa niczego nie zamyka: menu dalej wisi, więc następna próba znowu pyta
-z.menu_w_konsoli, rozwaz = 0, s.rozwaz
+z.menu_w_konsoli, rozwaz = (0, "wisi"), s.rozwaz
 s.rozwaz = lambda z, *a: setattr(z, "menu_w_konsoli", None) or False
 s.potwierdz(z, None, None)
-sprawdz(z.menu_w_konsoli, 0, "po odmowie Sowa dalej wie, że menu nad terminalem jest otwarte")
+sprawdz(z.menu_w_konsoli, (0, "wisi"), "po odmowie Sowa dalej wie, że menu nad terminalem jest otwarte")
 s.rozwaz = rozwaz
 zgoda = myszka("Terminal", "powłoka", "klik „Wklej”", "tak", pod="Wklej")
 sprawdz([w for w in zgoda if "Wklej" in str(w[1])] != [], True, "po zgodzie wkleja także myszą")
@@ -147,6 +148,12 @@ sprawdz(PYTANIA, [], "wklejenie w zwykłym programie nie pyta")
 PRZOD[0] = ""
 dlugie = "echo " + "a" * 500 + " && rm -rf ~"
 sprawdz(("rm -rf ~" in sowa2.o_polecenie(dlugie), "znaków" in sowa2.o_polecenie(dlugie)), (True, True), "z bardzo długiego widać koniec i to, ile brakuje")
+
+try:
+    dwa = rece.rozbierz_skrot(["escape+return"])
+except ValueError:
+    dwa = None
+sprawdz((dwa, rece.rozbierz_skrot(["cmd+shift+v"]) != ()), (None, True), "skrót z dwoma klawiszami naraz odpada, bo ręce nacisnęłyby tylko ostatni")
 
 # ---- dziennik ----
 bylo, sowa2.DZIENNIK = sowa2.DZIENNIK, Path(tempfile.mkdtemp()) / "dziennik"

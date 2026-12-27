@@ -32,7 +32,8 @@ wyspa.zbuduj()
 def przejdz(scena: list, sekundy: float, spokojnie: bool = False) -> str:
     srodowisko = {**os.environ, **({"SPOKOJNIE": "1"} if spokojnie else {})}
     p = subprocess.run([str(wyspa.PROGRAM), "--przeglad", json.dumps(scena, ensure_ascii=False), str(sekundy)], capture_output=True, text=True, env=srodowisko, timeout=120)
-    return (p.stdout + p.stderr).strip() or f"kod {p.returncode}"
+    slowa = [w for w in (p.stdout + p.stderr).splitlines() if w.strip() and "IOServiceMatching" not in w]   # maszyna wirtualna narzeka na swoją kartę graficzną
+    return "\n".join(slowa).strip() or f"kod {p.returncode}"
 
 
 def w_czasie(stan: str, po: float, nr: int = 0) -> list:

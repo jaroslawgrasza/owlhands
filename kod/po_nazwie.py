@@ -506,8 +506,8 @@ class PoNazwie:
         return self._z_wierszem(self.s.szukaj(nazwa, przy, role, albo)), self.s.trafiona
 
     # ---- wspólne ----
-    def _zgoda(self, typ: str, cel: str, punkt=None, skrot: str = "", grozi: str = "", tekst: str = "", przy: str = "", rola: str = "", szukane: str = ""):
-        kontekst = SimpleNamespace(member=typ, input=SimpleNamespace(), cel=cel, punkt=punkt, skrot=skrot, ryzyko=grozi, tekst=tekst, przy=przy, rola=rola, oznaczony=self.oznaczony, szukane=szukane)
+    def _zgoda(self, typ: str, cel: str, punkt=None, skrot: str = "", grozi: str = "", tekst: str = "", przy: str = "", rola: str = "", szukane: str = "", z_klawiszem: str = ""):
+        kontekst = SimpleNamespace(member=typ, input=SimpleNamespace(), cel=cel, punkt=punkt, skrot=skrot, ryzyko=grozi, tekst=tekst, przy=przy, rola=rola, oznaczony=self.oznaczony, szukane=szukane, z_klawiszem=z_klawiszem)
         if not self.sowa.zgoda_dla_sdk(self.z, self.pulpit, kontekst):
             if self.z.stop.is_set():
                 raise Przerwano
@@ -656,7 +656,7 @@ class PoNazwie:
     def klik_nazwa(self, typ: str, nazwa: str, przy: str = "", text: str | None = None, albo=()) -> str:
         e, nazwa = self._szukaj(nazwa, przy, albo=albo)
         self._rozlicz()
-        e = self._za_zgoda("right_click" if typ == "left_click" and {"ctrl", "control"} & set(rece.nazwy_klawiszy(text)) else typ, e, nazwa, przy)   # klik z ctrl otwiera menu tak samo jak prawy
+        e = self._za_zgoda(typ, e, nazwa, przy, z_klawiszem=text or "")
         self._zapamietaj()
         przed = self.s.przed
         lista = nazwy.lista_z(e, przed) if przed is not None and typ != "right_click" else None

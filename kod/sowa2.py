@@ -482,7 +482,7 @@ class Zadanie:
         self.linia, self.linia_pewna, self.linia_gdzie = "", False, None   # co Sowa wpisała w tej linii terminala, czy to na pewno cała linia i w którym terminalu
         self.wklejane = None   # schowek, który za chwilę trafi do terminala: ma być ten sam, który widział użytkownik
         self.klik_w_konsoli = None   # w jaki punkt terminala zaraz kliknie
-        self.menu_w_konsoli = None   # w którym programie otworzyła menu nad terminalem: zabiera ono fokus, więc dopóki wisi, nie widać, gdzie trafi „Wklej”
+        self.menu_w_konsoli = None   # (program, „wisi” albo „może”), gdy otworzyła menu nad terminalem: zabiera ono fokus, więc dopóki wisi, nie widać, gdzie trafi „Wklej”
         self.plik = None       # upuszczony na Sowę i wysłany z tym poleceniem: wraca, gdy wiadomość przepadnie
         self.wznowione = False # połączenie z modelem urwało się w środku i Sowa próbuje drugi raz
         self.odmowy: list[str] = []   # pytania, na które użytkownik odpowiedział „nie”
@@ -2225,17 +2225,22 @@ class Sowa2:
             except ToolError:   # punkt poza ekranem: sam klik zaraz to powie
                 punkt = None
         teraz = dostepnosc.nazwa_pod(*punkt) if wybiera and punkt else na_co   # lista nazw bywa sprzed poprzedniego kliknięcia, więc liczy się też to, co leży tam teraz
-        z_menu, z.menu_w_konsoli = z.menu_w_konsoli is not None and z.menu_w_konsoli == przod_mod.przedni_pid(), None
+        z_menu, z.menu_w_konsoli = z.menu_w_konsoli[1] if z.menu_w_konsoli and z.menu_w_konsoli[0] == przod_mod.przedni_pid() else "", None
         if z_menu and nazwa in ("key", "type"):
-            if litery & {"escape", "esc"}:
+            if nazwa == "key" and klawisze and klawisze <= {"escape", "esc"}:
                 return False, ""
+            if z_menu == "może" and (dostepnosc.fokus() or {}).get("rola") in nazwy.POLA:   # po wybranej pozycji kursor wrócił do pola, więc menu się zamknęło
+                z_menu = ""
+        if z_menu and nazwa in ("key", "type"):
             raise NieWTerminalu("Nad terminalem jest otwarte menu i klawisze trafiłyby w nie. Wybierz pozycję kliknięciem albo zamknij menu (skrót Escape), dopiero potem pisz.")
         if not (wybiera or nazwa == "type" or enter or wkleja or niepewne or TERMINALE.match(self.program_z_przodu() or "")) or not (z_menu and wybiera or self.w_konsoli(context, f"{na_co}\n{teraz}" if wybiera else None)):
             z.linia, z.linia_pewna, z.linia_gdzie = "", False, None   # akcja poza terminalem, a w nim mogło się tymczasem zmienić wszystko
             return False, ""
-        if nazwa == "right_click" or klika and (rola in OTWIERA_MENU or {"ctrl", "control"} & set(rece.nazwy_klawiszy(dane.get("text")))):
-            z.menu_w_konsoli = przod_mod.przedni_pid()
+        if nazwa == "right_click" or klika and (rola in OTWIERA_MENU or {"ctrl", "control"} & set(rece.nazwy_klawiszy(dane.get("text") or getattr(context, "z_klawiszem", "")))):   # klik z ctrl to też prawy
+            z.menu_w_konsoli = przod_mod.przedni_pid(), "wisi"
         elif wybiera:   # klik w coś bez nazwy mógł trafić w „Wklej”
+            if klika and (z_menu or rola in ("AXMenuItem", "AXMenu")):   # pozycja mogła tylko rozwinąć następne menu
+                z.menu_w_konsoli = przod_mod.przedni_pid(), "może"
             wkleja = any(map(WKLEJ.match, (na_co, teraz))) or not (cel or teraz)
             z.klik_w_konsoli = punkt
         if nazwa == "middle_click" or wkleja and (nazwa == "key" and "shift" in klawisze or any(WKLEJ.match(n) and not TYLKO_WKLEJ.fullmatch(n) for n in (na_co, teraz))):

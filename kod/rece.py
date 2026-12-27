@@ -285,6 +285,8 @@ def rozbierz_skrot(nazwy: list[str]) -> tuple[int, int]:
             if kawalek in MODYFIKATORY:
                 flagi |= MODYFIKATORY[kawalek]
             elif kawalek in KLAWISZE:
+                if glowny not in (None, KLAWISZE[kawalek]):   # nacisnąłby się tylko ostatni, a zgoda dotyczyłaby obu
+                    raise ValueError(f"dwa klawisze naraz w {nazwy}, a skrót ma jeden i modyfikatory")
                 glowny = KLAWISZE[kawalek]
             else:
                 raise ValueError(f"nieznany klawisz: {kawalek}")
