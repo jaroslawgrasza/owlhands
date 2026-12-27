@@ -38,6 +38,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import ryzyko
+import siec
 import skroty
 from agenci import pliki_w
 
@@ -59,6 +60,7 @@ NA_POKAZANIE_S = 10 * 60  # tyle pytanie o zgodę czeka na wolną wyspę; NA_ZGO
 NAJDLUZEJ_CZUWA_S = 6 * 3600
 PO_WYNIKU_S = 15 * 60  # tyle agent pamięta zadanie, żeby dało się dopytać
 PRZEGLADARKA = "mcp__przegladarka__browser_"
+SPOKOJNE = {"snapshot", "take_screenshot", "wait_for", "navigate_back", "navigate_forward", "hover", "resize", "close", "tabs", "console_messages", "network_requests", "find"}   # tylko patrzą
 OKNA = "mcp__okna__"
 WIDOK_ZNAKOW = 1200    # tyle tekstu mieści się w podglądzie na wyspie z zapasem
 WIDOK_PX = (792, 552)  # podgląd ma 132x92 pt; zapas na ekran Retina i na powolne przesuwanie obrazu
@@ -358,6 +360,9 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
             adres = urlparse(str(dane.get("url", "")))
             if adres.scheme not in ("http", "https", "about"):
                 return "nie", "Przeglądarka otwiera tylko strony internetowe."
+            if adres.scheme != "about" and not siec.publiczny(str(dane["url"])):   # router, drukarka albo program na tym Macu też odpowiadają na adresy
+                stan.prywatne = True
+                return "pytaj", f"Pozwolić agentowi wejść na {adres.netloc or 'ten adres'}? To nie jest zwykła strona w internecie."
             return wyjscie_do_sieci(stan)
         if co == "file_upload":
             return "pytaj", "Pozwolić agentowi wysłać plik na stronę?"
@@ -373,7 +378,7 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
             return "auto", ""   # Enter w formularzu robi to samo co przycisk „Wyślij”
         if co in ("type", "fill_form", "press_key", "select_option"):
             return wyjscie_do_sieci(stan)
-        return "wolno", ""
+        return ("wolno" if co == "click" or co in SPOKOJNE and not dane.get("url") else "auto"), ""   # narzędzie, którego tu nie ma, mogło przyjść z nową wersją przeglądarki
     if narzedzie.startswith(OKNA):  # o ryzykowne kroki pyta samo narzędzie: dopiero ono wie, jak program nazywa to, w co trafi klik
         teksty = [str(dane.get("adres") or ""), *(str(k.get("tekst") or "") for k in dane.get("kroki") or [] if isinstance(k, dict))]
         for i, t in enumerate(teksty):   # tu widać tylko kawałki; to, co naprawdę stoi w polu, sprawdza przed Enterem samo narzędzie (aplikacje._sprawdz_adres)

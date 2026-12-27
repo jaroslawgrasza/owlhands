@@ -147,7 +147,7 @@ sprawdz(any(x.numer == f.numer for x in baza.fakty()), False, "zapomniane")
 
 # ---- 12. dziennik na życzenie ----
 baza.dopisz_dziennik("zmień DNS dla przyklad.pl", "Zmieniłam rekord.", "udane", ["klik „Zapisz”"], "Safari", "domeny.pl", time.time() - 86400)
-odp, ak, ile = zadanie("co robiłam z domeną", Ekran(), "dziennik lipowa dns", "= Zmieniłaś rekord.")
+odp, ak, ile = zadanie("co robiłam z domeną", Ekran(), "dziennik przyklad dns", "= Zmieniłaś rekord.")
 sprawdz(("zmień DNS dla przyklad.pl" in tekst(1), obrazy(1), ile), (True, 0, 2), "dziennik: wpisy z dziennika, bez zbędnego zrzutu")
 zadanie("zrób to samo co wczoraj z dns", Ekran(), "= Dobrze.")
 sprawdz("zmień DNS dla przyklad.pl" in tekst(0), True, "gdy zdanie nawiązuje do przeszłości, wpisy przychodzą od razu")

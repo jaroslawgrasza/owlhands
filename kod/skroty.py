@@ -167,7 +167,7 @@ def adres(tekst: str) -> str:
 
 def serwis(adres_strony: str) -> str:
     """„https://www.youtube.com/feed” -> „youtube.com”"""
-    return re.split(r"[/?#]", adres_strony.split("://", 1)[-1])[0].split("@")[-1].split(":")[0].lower().removeprefix("www.")
+    return re.split(r"[/?#\\]", adres_strony.split("://", 1)[-1])[0].split("@")[-1].split(":")[0].lower().removeprefix("www.")
 
 
 def ten_serwis(jest: str, mial: str) -> bool:
@@ -210,7 +210,7 @@ def wpisany_adres(tekst: str) -> str:
     czytany = unicodedata.normalize("NFKC", unquote(serwer))
     if not _SERWER.fullmatch(czytany):   # przeglądarka tego szuka, ale zapis, który coś ukrywa, zostaje taki, jaki jest
         return http[0] + t if http and re.search("[@%]", gdzie) else ""
-    return f"https://{kto}{malpa}{czytany}{t[len(gdzie):]}" if http or gdzie != t else ""
+    return f"https://{kto}{malpa}{czytany}{t[len(gdzie):]}".replace("\\", "/") if http or gdzie != t else ""   # dla przeglądarki to ten sam znak
 
 
 def grozny_adres(adres_strony: str) -> bool:

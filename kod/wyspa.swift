@@ -2155,7 +2155,8 @@ func sprawdz() throws {
     do { // program klika przez dostępność albo wysyła zdarzenia myszy: wyłączyć i zaostrzyć może, odwrotnie nie
         let (d, _, czas, poszlo) = nowa()
         czas(0.5)
-        for (i, wl) in [{ d.mikrofon.wl }, { d.kamera.wl }, { d.rozmowa.wl }].enumerated() {
+        let wlaczone: [() -> Bool] = [{ d.mikrofon.wl }, { d.kamera.wl }, { d.rozmowa.wl }]   // z podanym typem, bo Swift z Xcode 16 go tu nie zgadnie
+        for (i, wl) in wlaczone.enumerated() {
             if wl() { d.klik(.guz(i), zywa: false) }
             try wymagaj(!wl() && d.dlaCzytnika[i].nacisnij == nil, "Program ma móc wyłączyć \(Guzik.allCases[i]).")
             d.klik(.guz(i), zywa: false); if i < 2 { d.klik(.mik, zywa: false) }; try wymagaj(!wl(), "Program włączył \(Guzik.allCases[i]).")

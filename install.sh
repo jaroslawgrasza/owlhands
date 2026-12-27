@@ -37,7 +37,7 @@ command -v claude >/dev/null || koniec "Nie udało się zainstalować Claude Cod
 
 mow "Pobieram biblioteki…" "Getting the libraries…"
 (cd $folder/kod && uv sync --frozen --quiet)
-mkdir -p $folder/kod/dziennik $programy
+mkdir -p $folder/kod/dziennik $programy; chmod 700 $folder/kod/dziennik   # tam trafiają zrzuty ekranu i słowa
 
 # ---------- budowanie ----------
 mow "Buduję Owlhands, to potrwa około minuty…" "Building Owlhands, this takes about a minute…"

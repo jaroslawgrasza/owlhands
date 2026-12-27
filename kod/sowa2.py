@@ -353,6 +353,11 @@ def o_adres(adres: str) -> str:
     return f"Otworzyć {cytat(skroty.czytelny(adres), 60)}?"
 
 
+def o_polecenie(tekst: str) -> str:
+    """Polecenie w terminalu widać całe, a z bardzo długiego początek, koniec i to, ile brakuje: zgoda na coś uciętego po cichu nie jest zgodą na całość."""
+    return f"Uruchomić w terminalu: {dziupla_mod.cytat_wyslania(tekst)}?" if tekst.strip() else "Nacisnąć ⏎ w terminalu?"
+
+
 def cytat(tekst: str, ile: int = 38) -> str:
     tekst = " ".join(str(tekst).split())
     if len(tekst) <= ile:
@@ -528,6 +533,7 @@ class Zadanie:
         self.katalog = DZIENNIK / f"{time.strftime('%y%m%d-%H%M%S')}{int(time.time() * 1000) % 1000:03d}-{nazwa}"   # z rokiem, bo sprzątanie idzie po nazwach
         try:
             DZIENNIK.mkdir(exist_ok=True)
+            DZIENNIK.chmod(0o700)   # są tu zrzuty ekranu i słowa użytkownika, więc nikt inny na tym Macu tu nie zajrzy
             # ostatnie 80 zadań: cała sesja, żeby dało się ją przejrzeć po fakcie; obok leżą zapis/ i ucho/, które sprzątają się same
             for katalog in sorted(k for k in DZIENNIK.iterdir() if k.name[:1].isdigit())[:-79]:
                 shutil.rmtree(katalog, ignore_errors=True)
@@ -2182,7 +2188,9 @@ class Sowa2:
         elif nazwa != "key" or klawisze & {"cmd", "ctrl", "control"}:
             z.pisal = False
         strona = self.wejdzie_na(z, nazwa) if klawisze & {"return", "enter"} or "\n" in szukane else ""
-        if strona:   # wejście na taki adres z paska przeglądarki to to samo co linia „otwórz https://…”
+        # Enter w terminalu wykonuje polecenie, a podrzucić je mógł tekst z ekranu. Każde pokazujemy w całości i pytamy o nie człowieka: ani wcześniejsza zgoda, ani tryb auto tu nie starczą.
+        konsola = (bool(klawisze & {"return", "enter"}) or "\n" in tekst) and self.w_konsoli(context)
+        if strona or konsola:   # wejście na taki adres z paska przeglądarki to to samo co linia „otwórz https://…”
             grozi = "nieodwracalne"
         slowa = "\n".join([*([z.pora.prosba] if z.pora else []), z.polecenie, *z.dopowiedziane])   # prośba, bo zapis modelu mógł zgubić „ale nie wysyłaj”
         if tekst:
@@ -2223,9 +2231,9 @@ class Sowa2:
             if (kaze or ryzyko.zamyka_jedno(klawisze, nazwany) and not (z.pora or z.z_przycisku()) and self.dopiero_zamykal(z.polecenie)) and (not program or mowa_o_programie(program, zamknij)):
                 pytaj, self.zamykanie = False, z.polecenie
         klucz = program or frozenset(klawisze)   # „zamknij te dwie karty”: jedna zgoda na oba cmd+w, ale zgoda na Blendera nie zamyka Safari
-        if klucz and klucz in z.zgody and not oznaczony and not strona:
+        if klucz and klucz in z.zgody and not oznaczony and not strona and not konsola:
             pytaj = False
-        if pytaj and ryzyko.bez_zapisu(cel, zamknij):
+        if pytaj and not konsola and ryzyko.bez_zapisu(cel, zamknij):
             pytaj = False
         if not (klucz and klucz in z.zgody) and self.po_ostroznosci(z, cel, rola, klawisze):
             pytaj = True
@@ -2253,7 +2261,7 @@ class Sowa2:
             if fragment.litery(na_co) == fragment.litery(z.wpisane) and tutaj():
                 return True
         cofnie = grozi != "nieodwracalne" and (grozi == "zamyka" or ryzyko.zamyka(klawisze))   # zamknięte okno da się otworzyć
-        sam = z.osadzone = pytaj and self.auto_wolno(z, pulpit, context, nazwa, dane, klawisze, cel, tekst or szukane, strona, oznaczony)
+        sam = z.osadzone = pytaj and not konsola and self.auto_wolno(z, pulpit, context, nazwa, dane, klawisze, cel, tekst or szukane, strona, oznaczony)
         if sam:   # to nie jest zgoda na następne takie same: każdą ocenia osobno
             pytaj, grozne, z.wyslane = False, True, z.wyslane or ryzyko.CEL_WYSYLA.search(cel) is not None
         if not pytaj:
@@ -2266,7 +2274,7 @@ class Sowa2:
         if self.arg.tekst:  # test bez mikrofonu: nie robimy ryzykownych rzeczy
             z.zapisz(f"  (pominięte bez zgody: {nazwa} {dane})")
             return False
-        pt, pytanie = None, self.o_co_pyta(context, nazwa, dane, klawisze, cel, tekst or szukane, strona)
+        pt, pytanie = None, o_polecenie(tekst or z.ostatnio) if konsola else self.o_co_pyta(context, nazwa, dane, klawisze, cel, tekst or szukane, strona)
         if not strona and nazwa not in ("key", "type"):
             pt = getattr(context, "punkt", None)
             if dane.get("coordinate"):
@@ -2534,6 +2542,13 @@ class Sowa2:
             pole = dostepnosc.fokus() or {}
             rola, nazwa = pole.get("rola") or "", pole.get("nazwa") or ""
         return rola in nazwy.POLA and KONSOLA.search(nazwa) is None and TERMINALE.match(self.program_z_przodu()) is None
+
+    def w_konsoli(self, context) -> bool:
+        """Czy Enter wykona tu polecenie: w terminalu, a także w jego panelu w edytorze kodu i w konsoli przeglądarki."""
+        if TERMINALE.match(self.program_z_przodu() or ""):
+            return True
+        nazwa = getattr(context, "cel", "") if getattr(context, "rola", "") else (dostepnosc.fokus() or {}).get("nazwa") or ""
+        return KONSOLA.search(nazwa) is not None
 
     @staticmethod
     def program_z_przodu() -> str:
@@ -5581,6 +5596,8 @@ def main():
     p.add_argument("--tekst", action="append", help="polecenie tekstem zamiast mikrofonu; kilka --tekst idzie po kolei w jednej sesji")
     arg = p.parse_args()
     os.environ.pop("ANTHROPIC_BASE_URL", None)
+    DZIENNIK.mkdir(exist_ok=True)
+    DZIENNIK.chmod(0o700)
     plik = zapis.nowy(DZIENNIK / "zapis")
     zapis.pilnuj_sygnalow()
     klucz.wczytaj()

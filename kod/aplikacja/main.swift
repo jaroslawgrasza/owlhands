@@ -94,7 +94,7 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
     private static let brakKlucza: Int32 = 78         // klucz.BRAK w Pythonie
 
     func applicationDidFinishLaunching(_: Notification) {
-        try? FileManager.default.createDirectory(at: folder.appendingPathComponent("dziennik"), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: folder.appendingPathComponent("dziennik"), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         signal(SIGTERM, SIG_IGN)
         let s = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         // Nie wprost: aplikacja czeka na Sowę wewnątrz terminate, a kolejka główna stałaby wtedy razem z nią.

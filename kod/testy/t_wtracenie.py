@@ -3,9 +3,11 @@
 25.12.2026, układanie puzzli: „ile by ci to zajęło?” dostało odpowiedź po 31 s, a „bez patrzenia na obrazek” dotarło do modelu po 17 s.
 Dwa dni wcześniej „to nie to” czekało 41 s, bo Sowa słuchała, co gra. W dziennikach z trzech dni 29 z 507 takich zdań czekało co najmniej 10 s.
 """
+import os
 import threading
 import time
 
+os.environ["SOWA_SLUCH_ASTRY"] = "1"   # domyślnie wyłączony, bo wysyła dźwięk do OpenAI
 from przebieg import BLEDY, PRAWDZIWY, s, silnik, sowa2, sprawdz, tekst, zadanie
 from udawany_ekran import Ekran, el
 
