@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+.DS_Store
+kod/dziennik/
+kod/wyspa
+kod/patrzy
+kod/rozmawia
+kod/pilnuje
+kod/zerka
+kod/pilnowanie/zbudowane
+kod/*.nowy
+kod/*.nowa
+pasek/*.app/
+wyniki/

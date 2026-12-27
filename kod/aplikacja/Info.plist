@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.sowa</string>
+<key>CFBundleName</key><string>Owlhands</string>
+<key>CFBundleExecutable</key><string>Owlhands</string>
+<key>CFBundleIconFile</key><string>Owlhands</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleDevelopmentRegion</key><string>pl</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>LSUIElement</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Owlhands słucha Twoich poleceń. Wyciszysz ją w notchu.</string>
+<key>NSCameraUsageDescription</key><string>Owlhands rozpoznaje gesty dłoni. Obraz nie jest zapisywany ani wysyłany.</string>
+<key>NSAppleEventsUsageDescription</key><string>Owlhands wykonuje Twoje polecenia w tym programie.</string>
+<key>NSAudioCaptureUsageDescription</key><string>Owlhands słucha tego, co gra na Macu, gdy o to pytasz.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Owlhands otwiera i zapisuje pliki, o które prosisz.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>Owlhands otwiera i zapisuje pliki, o które prosisz.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Owlhands otwiera i zapisuje pliki, o które prosisz.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>Owlhands otwiera i zapisuje pliki, o które prosisz.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>Owlhands otwiera i zapisuje pliki, o które prosisz.</string>
+<key>SowaFolder</key><string>@FOLDER@</string>
+</dict></plist>

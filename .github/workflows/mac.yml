@@ -1,0 +1,44 @@
+# Instalacja na czystym Macu, tak jak zrobi ją ktoś obcy, a potem wszystkie testy.
+name: Mac
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, macos-26]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalacja
+        run: ./install.sh --bez-startu
+      - name: Aplikacje stoją i mają podpis
+        run: |
+          codesign --verify --strict ~/Applications/Owlhands.app ~/Applications/"Ikona Owlhands.app"
+          ~/Applications/Owlhands.app/Contents/MacOS/Owlhands --zgody
+          ~/Applications/"Ikona Owlhands.app"/Contents/MacOS/"Ikona Owlhands" --sprawdz
+      - name: Druga instalacja nie rusza aplikacji, więc nie kasuje zgód
+        run: |
+          przed=$(stat -f %m ~/Applications/Owlhands.app/Contents/MacOS/Owlhands)
+          ./install.sh --bez-startu
+          [ "$przed" = "$(stat -f %m ~/Applications/Owlhands.app/Contents/MacOS/Owlhands)" ]
+      - name: Bez klucza Owlhands o niego prosi, zamiast padać
+        run: |
+          cd kod
+          kod=0; .venv/bin/python -u sowa2.py || kod=$?
+          [ "$kod" = 78 ]
+      - name: Testy
+        run: ./testy.sh 3
+      - name: Wyniki testów
+        if: failure()
+        run: |
+          cd wyniki
+          for f in *.kod; do n=${f%.kod}; if [ "$(cat $f)" != 0 ] || grep -q '^FAIL' $n.txt; then echo "== $n: $(cat $f)"; grep '^FAIL' $n.txt | head -20; tail -15 $n.txt; fi; done
+      - name: Usuwanie
+        run: ./uninstall.sh && [ ! -e ~/Applications/Owlhands.app ]

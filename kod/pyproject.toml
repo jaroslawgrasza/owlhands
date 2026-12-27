@@ -1,0 +1,24 @@
+[project]
+name = "owlhands"
+version = "1.0.0"
+description = "Asystentka głosowa w notchu Maca: słyszy, widzi ekran i sama klika."
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+  "anthropic==2.23.0",
+  "claude-agent-sdk==0.2.201",
+  "numpy==2.5.5",
+  "opencv-python==5.1.0.95",
+  "pillow==13.0.0",
+  "scipy==1.18.1",
+  "sounddevice==0.5.6",
+  "websockets==17.4",
+  "pyobjc-framework-applicationservices==13.1",
+  "pyobjc-framework-cocoa==13.1",
+  "pyobjc-framework-coremedia==13.1",
+  "pyobjc-framework-quartz==13.1",
+  "pyobjc-framework-screencapturekit==13.1",
+]
+
+[tool.uv]
+package = false
