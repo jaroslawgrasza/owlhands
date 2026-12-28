@@ -615,7 +615,10 @@ def tajne():
     t = a.pytan[0][0]["text"].split("Użytkownik poprosił")[1]
     dane = t.split("Dane z ekranu")[1]
     sprawdz("kotek123" not in t and "burek777" not in dane, "wycięte", t[-500:])
-    sprawdz("zielona łąka" not in t and "beton" not in t and "jest [ukryte]" in dane, "wpisane w tym zadaniu też, w programie i w danych", t[-700:])
+    sprawdz("zielona łąka" not in t and "beton" not in t and "jest [ukryte]" in t and "'pole': '[ukryte]'" in dane, "wpisane w tym zadaniu też, w programie i w danych", t[-700:])
+    for h in ('mur"beton', "mur'beton", "mur'be\\ton\"x", "żółw"):
+        zle = [w for w in (h, repr(h), json.dumps(h, ensure_ascii=False), json.dumps({"stan": repr({"pole": h})}, ensure_ascii=False)) if any(x in refleks_astra.tajemnice.ukryj(w, {h}) for x in ("ton", "żół", "mur"))]
+        sprawdz(not zle, f"hasło {h} znika w każdym zapisie", zle)
     sprawdz(dane.count(dane.split("między znacznikami ")[1].split(":")[0]) == 3, "to, co przyszło z ekranu, stoi między znacznikami", dane[:200])
     g.koniec()
 

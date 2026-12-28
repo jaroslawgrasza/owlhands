@@ -554,5 +554,13 @@
  "czy plan jest dobry?": {
   "en": "is the plan good?",
   "es": "¿está bien el plan?"
+ },
+ "Pozwolić agentowi wejść na {strona}? To nie jest zwykła strona w internecie.": {
+  "en": "Let the agent open {strona}? It isn’t a regular website.",
+  "es": "¿Permitir al agente entrar en {strona}? No es una página web normal."
+ },
+ "ten adres": {
+  "en": "this address",
+  "es": "esta dirección"
  }
 }

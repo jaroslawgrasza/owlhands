@@ -136,8 +136,8 @@ def znajdz(tekst: str) -> set[str]:
 def ukryj(tekst: str, znane=()) -> str:
     """Tekst bez haseł, kodów, kluczy, numerów kart i kont. znane: hasła wpisane w tym zadaniu, które same z siebie na hasło nie wyglądają."""
     for z in sorted(filter(None, tuple(znane)), key=len, reverse=True):
-        for x in (z, json.dumps(z, ensure_ascii=False)[1:-1]):      # w danych dla modelu cudzysłów z hasła stoi po ukośniku
-            tekst = tekst.replace(x, UKRYTE)
+        for x in (z, repr(z)[1:-1]):
+            tekst = tekst.replace(json.dumps(x, ensure_ascii=False)[1:-1], UKRYTE).replace(x, UKRYTE)      # w danych dla modelu cudzysłów z hasła stoi po ukośniku
     wynik, koniec = "", 0
     for a, b in sorted(_wszystkie(tekst)):
         if b > koniec:

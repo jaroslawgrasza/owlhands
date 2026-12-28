@@ -376,7 +376,7 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
                 return "nie", "Przeglądarka otwiera tylko strony internetowe."
             if adres.scheme != "about" and not siec.publiczny(str(dane["url"])):   # router, drukarka albo program na tym Macu też odpowiadają na adresy
                 stan.prywatne = True
-                return "pytaj", f"Pozwolić agentowi wejść na {adres.netloc or 'ten adres'}? To nie jest zwykła strona w internecie."
+                return "pytaj", t("Pozwolić agentowi wejść na {strona}? To nie jest zwykła strona w internecie.", strona=adres.netloc or t("ten adres"))
             if co in ("navigate", "tabs"):
                 return wyjscie_do_sieci(stan)
         if co == "file_upload":
