@@ -662,6 +662,13 @@ def _blad(e: BaseException, linie: list) -> str:
     return f"linia {nr} „{linie[nr - 1].strip()[:120]}”: {opis}"[:600] if 0 < nr <= len(linie) else opis[:600]
 
 
+def _na_koniec(powod: str, rodzaj: str):
+    """Ostatni stan idzie przed pożegnaniem: następna próba może zacząć od niego."""
+    if _oko is not None and _stan:
+        _pros("stan", _zapakuj(), False)
+    _pros("koniec", powod, rodzaj)
+
+
 _oko = None
 _prosby, _odpowiedzi = int(sys.argv[2]), int(sys.argv[3])
 
@@ -695,11 +702,11 @@ if __name__ == "__main__":
                                                 "Sledz", "Obraz", "np", "cv2", "math", "random", "time", "deque", "namedtuple")}
         _pros("ruszyl")
         exec(gotowy, {"__name__": "refleks", "OBSZAR": (_oko.x0, _oko.y0, _oko.x0 + _oko.W, _oko.y0 + _oko.H), "stan": _stan, "Miejsce": _wzrok.Miejsce, "Rytm": _czas.Rytm, **przestrzen})
-        _pros("koniec", "program doszedł do ostatniej linii", "doszedl")
+        _na_koniec("program doszedł do ostatniej linii", "doszedl")
     except _Koniec as e:
-        _pros("koniec", str(e), "sam")
+        _na_koniec(str(e), "sam")
     except SystemExit:
-        _pros("koniec", "", "sam")
+        _na_koniec("", "sam")
     except BaseException as e:  # noqa: BLE001
-        _pros("koniec", _blad(e, zrodlo), "blad")
+        _na_koniec(_blad(e, zrodlo), "blad")
     _spij(20)   # nadzór zamyka go sam, gdy dokończy jego ostatni ruch

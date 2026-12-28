@@ -85,13 +85,41 @@ async def po_czasie():
     def wolno(z):
         time.sleep(6)
         return [("tekst", "STARA odpowiedź: raport gotowy.")]
-    a, api = agent(3, [wolno, [("tekst", "NOWA odpowiedź: jest siedemnasta.")]], limit_s=4)
+    a, api = agent(3, [wolno, [("tekst", "Stoję na logowaniu. Które konto?")], [("tekst", "NOWA odpowiedź: jest siedemnasta.")]], limit_s=4)
     await az(lambda: mowi(3), 30)
     a.limit_s = 30
     a.dopiski.put_nowait("Która godzina?")
     await az(lambda: len(mowi(3)) >= 2, 30)
-    sprawdz(mowi(3), ["Nie zdążyłam w wyznaczonym czasie.", "NOWA odpowiedź: jest siedemnasta."], "po przekroczeniu czasu następne pytanie nie dostaje spóźnionej odpowiedzi na poprzednie")
+    sprawdz(mowi(3), ["Stoję na logowaniu. Które konto?", "NOWA odpowiedź: jest siedemnasta."], "gdy nic nie przybyło, mówi, na czym stoi, i pyta, a następne pytanie nie dostaje spóźnionej odpowiedzi na poprzednie")
+    sprawdz("nie przybył żaden plik" in str(api.zapytania[1]["messages"]), True, "i wie, czemu ma przestać")
     await koniec(a)
+
+
+async def przybywa():
+    """Limit to 4 s, praca trwa kilkanaście: dopóki co chwilę powstaje coś nowego, agent pracuje dalej. Ten sam krok w kółko to nie jest coś nowego."""
+    a, api = agent(10, [*([("narz", "Bash", {"command": f"sleep 2; echo {i} > plik{i}.md", "description": "Zapisuję następny"})] for i in range(6)), [("tekst", "Wszystkie sześć gotowe.")]], limit_s=4)
+    b, api_b = agent(11, [*([("narz", "Bash", {"command": "sleep 2; true", "description": f"Próbuję inaczej, sposób {i}"})] for i in range(2)), [("narz", "Bash", {"command": "sleep 9; true", "description": "Próbuję zupełnie inaczej"})],
+                          [("tekst", "Nie mogę się zalogować. Masz hasło?")], [("tekst", "Dodatkowa tura.")]], limit_s=4)
+    c, api_c = agent(12, [*([("narz", "Bash", {"command": f"sleep 1; echo {i}", "description": f"Czytam stronę {i}"})] for i in range(12)), [("tekst", "Przeczytałam dwanaście stron.")]], limit_s=5)
+    await az(lambda: mowi(10) and mowi(11) and mowi(12), 70)
+    sprawdz((mowi(10), [d["t"] for _, d in zdarzenia[10] if d["t"] in ("wynik", "blad")]), (["Wszystkie sześć gotowe."], ["wynik"]), "komu przybywa plików, ten pracuje dłużej niż limit")
+    sprawdz(mowi(12), ["Przeczytałam dwanaście stron."], "research bez plików też: liczą się różne kroki")
+    sprawdz(mowi(11), ["Nie mogę się zalogować. Masz hasło?"], "kto powtarza ten sam krok, przestaje i pyta, choćby za każdym razem nazwał go inaczej", [d for _, d in zdarzenia[11]][-4:])
+    for x in (a, b, c):
+        await koniec(x)
+
+
+async def pytanie_nie_zabiera_czasu():
+    a = ap.Praca({"id": 13, "zadanie": "", "nazwa": "Pytanie"})
+    async with asyncio.timeout(1) as a.termin:
+        pyta = asyncio.create_task(a.zapytaj("Mogę?"))
+        await asyncio.sleep(.1)
+        a.widac["p1"].set()
+        await asyncio.sleep(1.5)
+        a.pytania["p1"].set_result(True)
+        odp = await pyta
+        zostalo = a.termin.when() - asyncio.get_running_loop().time()
+    sprawdz((odp, .8 < zostalo < 1.1), (True, True), "czas, w którym czekał na zgodę użytkownika, nie liczy się jako stanie w miejscu", zostalo)
 
 
 async def dopisek_w_trakcie():
@@ -188,9 +216,10 @@ async def main():
     co_mowi()
     await asyncio.gather(terminal(), czuwanie(), blad_silnika(), prywatne(), sekrety())
     await asyncio.gather(po_czasie(), dopisek_w_trakcie())
+    await asyncio.gather(przybywa(), pytanie_nie_zabiera_czasu())
     await poczekaj()
 try:
-    asyncio.run(asyncio.wait_for(main(), 200))
+    asyncio.run(asyncio.wait_for(main(), 280))
 finally:
     shutil.rmtree(ap.WYNIKI, ignore_errors=True)
 print("BŁĘDY:", BLEDY or "brak")

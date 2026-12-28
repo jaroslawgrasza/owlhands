@@ -14,6 +14,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent.parent))
 assert "pamiec" not in sys.modules, "atrapa musi być pierwszym importem: inaczej test pisze do prawdziwej pamięci użytkownika"   # 24.12.2026 tak trafiły do niej 52 zmyślone polecenia
 os.environ["SOWA_PAMIEC_PLIK"] = str(Path(tempfile.mkdtemp(prefix="sowa-pamiec-")) / "pamiec.db")   # prawdziwej pamięci testy nie dotykają
+import astra  # noqa: E402
 import monitory  # noqa: E402
 import mozg  # noqa: E402
 import przod  # noqa: E402
@@ -21,6 +22,8 @@ import rece  # noqa: E402
 import skroty  # noqa: E402
 import sowa2  # noqa: E402
 from udawany_ekran import Ekran  # noqa: E402
+
+astra.CODEX = [Path("/nie/ma/codex")]     # próby nie stawiają prawdziwej Astry
 
 EKRANY = [(1, (0, 0, 1728, 1117))]                 # test może dołożyć drugi: atrapa.EKRANY.append((2, (1728, 0, 1920, 1080)))
 Z_PRZODU = [1]                                     # na którym ekranie stoi okno z przodu
@@ -84,7 +87,7 @@ class Mozg:
     def zostalo(self): return 0.0
     def wtrac(self): pass
 
-    def tura(self, tresc, stop, wykonaj, na_wiadomosc=None, na_tekst=None, na_plan=None, na_poczatek=None, dopowiedziane=None):
+    def tura(self, tresc, stop, wykonaj, na_wiadomosc=None, na_tekst=None, na_plan=None, na_poczatek=None, dopowiedziane=None, za_dluga=None):
         with self.zamek:
             w = mozg.Tura()
             if stop.is_set():
@@ -187,7 +190,7 @@ rece.pozycja_myszy = lambda: (0, 0)
 
 def zbuduj():
     s = sowa2.Sowa2(Namespace(model="claude-opus-5-6", effort="medium", szybko=False, na_sucho=True, tylko_slowo=False, bez_wyspy=True,
-                              tekst=None, kroki=60, mozg="abonament", bez_skoku=False))
+                              tekst=None, kroki=0, mozg="abonament", bez_skoku=False))
     s.zgody, s.ekran = Bramka(), []
     s.zablokowany = lambda: False   # testy chodzą także wtedy, gdy ekran Maca jest zablokowany
     s.aktualny_program = lambda: None   # ani wtedy, gdy na wierzchu stoi prawdziwe Safari: „nowa karta” byłaby skrótem, a nie znaną drogą

@@ -343,11 +343,26 @@ w2 = mozg.Mozg.tura(m, T, threading.Event(), lambda n, d, k: (obce.append(n), ([
 time.sleep(0.9)
 sprawdz(bool(w.blad) and zrobione == [1] and not obce and w2.tekst == "Jestem.", f"po awarii zaległe akcje przepadają: {zrobione}, obce {obce}")
 
-# 13. model, który się zapętli, nie kręci się bez końca
-mozg.RUND_NAJWIECEJ = 5
+# 13. model, który się zapętli, nie kręci się bez końca, ale długa praca, z której coś wynika, nie ma limitu
+ile_na_nic, mozg.BEZ_SKUTKU = mozg.BEZ_SKUTKU, 5
 m, s = zbuduj([[[("tekst", "pomyśl")]] for _ in range(9)] + [[[("tekst", "= Dobrze.")]]], wykonaj)
 w = m.tura(T, threading.Event())
 sprawdz(bool(w.blad) and len(s[0].pytania) == 5, f"zapętlenie kończy się błędem: {w.blad!r}, pytań {len(s[0].pytania)}")
+m, s = zbuduj([[[("tekst", "klik 1 1")]] for _ in range(9)] + [[[("tekst", "= Dobrze.")]]], lambda n, d, k: ([{"type": "text", "text": "nie wyszło"}], n != "zakoncz"))
+w = m.tura(T, threading.Event())
+sprawdz(bool(w.blad) and len(s[0].pytania) == 5, f"pięć wiadomości z rzędu, w których nic się nie udało, też: {w.blad!r}, pytań {len(s[0].pytania)}")
+co_trzecia = iter(range(999))
+m, s = zbuduj([[[("tekst", "klik 1 1")]] for _ in range(200)] + [[[("tekst", "= Dobrze.")]]], lambda n, d, k: ([{"type": "text", "text": "Odpowiedź pokazana." if n == "zakoncz" else "ok"}], n != "zakoncz" and next(co_trzecia) % 3 != 0))
+w = m.tura(T, threading.Event())
+sprawdz(not w.blad and len(s[0].pytania) == 201, f"dwieście wiadomości, z których co trzecia coś zrobiła, dochodzi do końca: {w.blad!r}, pytań {len(s[0].pytania)}")
+m, s = zbuduj([[[("narz", "agenci", {})] for _ in range(30)]], lambda n, d, k: ([{"type": "text", "text": "nie wyszło"}], True))
+w = m.tura(T, threading.Event())
+sprawdz(w.blad == mozg.ZAPETLONE and len(s[0].wyniki) == 5, f"prawdziwe narzędzie, które w kółko odmawia, też nie kręci się bez końca, choć silnik nie oddaje rundy: {w.blad!r}, wyników {len(s[0].wyniki)}")
+co_trzecia = iter(range(999))
+m, s = zbuduj([[[("narz", "agenci", {})] for _ in range(30)] + [[("tekst", "= Dobrze.")]]], lambda n, d, k: ([{"type": "text", "text": "Odpowiedź pokazana." if n == "zakoncz" else "ok"}], n != "zakoncz" and next(co_trzecia) % 3 != 0))
+w = m.tura(T, threading.Event())
+sprawdz(not w.blad and len(s[0].wyniki) == 30, f"a takie, któremu czasem coś wychodzi, pracuje dalej: {w.blad!r}, wyników {len(s[0].wyniki)}")
+mozg.BEZ_SKUTKU = ile_na_nic
 
 # 14. linie i prawdziwe narzędzie w jednej wiadomości. 24.12.2026 o 11:35 „klik, pisz, zlec_agentowi” kończyło się samym „Gotowe.”: odpowiedź
 # modelu padała po wyniku narzędzia, potem szły do niego osobno wyniki linii, a jego „OK” na nie zastępowało to, co napisał

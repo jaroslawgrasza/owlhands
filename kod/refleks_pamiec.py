@@ -52,8 +52,9 @@ class Refleksy:
         z = [w for w in self.lista if klucz(w["nazwa"]) == k] or [w for w in self.lista if k and (k in klucz(w["nazwa"]) or klucz(w["nazwa"]) in k)]
         return max(z, key=lambda w: (klucz(w["miejsce"]) == m, w.get("kiedy", 0)), default=None)
 
-    def zapamietaj(self, nazwa: str, miejsce: str, program: str, dane: dict, zd: dict, sieci: dict | None = None) -> str:
-        """Oddaje zdanie dla modelu albo nic, gdy nie było czego zapisywać. dane: to, z czym program ruszył. sieci: {klucz: plik} od szybkiego oka."""
+    def zapamietaj(self, nazwa: str, miejsce: str, program: str, dane: dict, zd: dict, sieci: dict | None = None, astra: dict | None = None) -> str:
+        """Oddaje zdanie dla modelu albo nic, gdy nie było czego zapisywać. dane: to, z czym program ruszył. sieci: {klucz: plik} od szybkiego oka.
+        astra: zakazy programu, który ma jej poprawki. Zostają przy nim także następnym razem."""
         if not nazwa.strip() or (zd.get("czas_s") or 0) < NAJKROCEJ_S or zd.get("rodzaj") in ("blad", "zawisl"):
             return ""
         with self.zamek:
@@ -68,6 +69,7 @@ class Refleksy:
             w.update(nazwa=" ".join(re.sub(r"[^\w .,:+-]+", " ", nazwa).split())[:60], miejsce=" ".join(re.sub(r"[^\w .:-]+", " ", miejsce).split())[:80], program=program, obszar=dane["obszar"], W=dane["W"], H=dane["H"], szer=dane["szer"], wys=dane["wys"], okno=dane.get("okno"),
                      nastawy=zd.get("nastawy") or (w.get("nastawy") if zostaje else None) or {}, proby=(zd.get("proby") or (w.get("proby") if zostaje else None) or [])[-PROB:], ulamek=ulamek(dane),
                      ocena=max(ile, w.get("ocena", 0)) if zostaje else ile, razy=w["razy"] + 1, kiedy=time.time())
+            w["astra"] = astra
             w["sieci"] = (w.get("sieci") or {}) | self._schowaj(w["id"], sieci or {})
             while len(self.lista) > NAJWIECEJ:
                 self.zapomnij(min(self.lista, key=lambda q: q.get("kiedy", 0)))

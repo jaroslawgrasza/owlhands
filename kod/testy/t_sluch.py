@@ -1,5 +1,4 @@
 """Słuchanie tego, co gra na Macu: Astra przez podstawiony app-server. Bez sieci, bez dźwięku i bez aplikacji ChatGPT."""
-import stat
 import sys
 import tempfile
 import threading
@@ -7,7 +6,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+import astra  # noqa: E402
 import sluch  # noqa: E402
+import udawana_astra  # noqa: E402
 
 BLEDY = []
 
@@ -19,24 +20,8 @@ def sprawdz(jest, ma, opis):
 
 
 folder = Path(tempfile.mkdtemp())
-serwer, program = folder / "codex", folder / "serwer.py"
-serwer.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{program}"\n')   # w ścieżce Pythona jest spacja, a „#!” jej nie przyjmuje
-program.write_text("""import json, sys, time
-n = 0
-def pisz(m): print(json.dumps(m), flush=True)
-for l in sys.stdin:
-    m = json.loads(l)
-    if m["method"] == "initialized": continue
-    if m["method"] == "thread/start": n += 1
-    pisz({"id": m["id"], "result": {"thread": {"id": f"w{n}"}}})
-    if m["method"] == "turn/start":
-        pytanie = m["params"]["input"][1]["text"]
-        time.sleep(float(pytanie.split()[0]))
-        pisz({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": f"odpowiedź na: {pytanie}"}}})
-        pisz({"method": "turn/completed", "params": {"turn": {"status": "completed"}}})
-""")
-serwer.chmod(serwer.stat().st_mode | stat.S_IXUSR)
-sluch.CODEX = [serwer]
+serwer, przyszlo = udawana_astra.postaw()
+astra.CODEX = [serwer]
 nagranie = folder / "a.wav"
 nagranie.write_bytes(b"")
 
@@ -65,6 +50,8 @@ try:
     sprawdz(True, False, "limit czasu działa jak dotąd")
 except sluch.BrakSluchu as b:
     sprawdz(str(b), "Nie doczekałam się odpowiedzi o dźwięku.", "limit czasu działa jak dotąd")
+watek = udawana_astra.przyszlo(przyszlo, "thread/start")[0]
+sprawdz((watek.get("isolatedDynamicTools"), watek.get("environments"), watek.get("dynamicTools")), (True, [], []), "słuch pyta w odciętym wątku: bez plików, terminala i internetu")
 s.zamknij()
 
 print("\nBŁĘDY:", BLEDY or "brak")

@@ -146,6 +146,45 @@ atrapa.czekaj(lambda: s.zadanie is not None)
 l.mow(t="stop")
 sprawdz(atrapa.czekaj(lambda: s.zadanie is None, 2), True, "przycisk stop też")
 
+# ---- zgoda dotyczy tego pytania, które widać ----
+klikniete, prawdziwy = [], s.zgoda_klikiem
+s.zgoda_klikiem = klikniete.append
+s.pokaz("pyta", tekst="Wysłać Ani: „Będę o osiemnastej”?", krotko="Wysłać to Ani?", dymek="Będę o osiemnastej")
+pierwsze = l.az("pyta")["pyt"]
+l.mow(t="zgoda", tak=True, pyt=pierwsze)
+sprawdz(atrapa.czekaj(lambda: klikniete == [True], 1), True, "„tak” na pytanie, które właśnie stoi, dochodzi")
+s.pokaz("pyta", tekst="Wysłać Ani: „Będę o osiemnastej”?", krotko="Wysłać to Ani?", dymek="Będę o osiemnastej")   # drugie takie samo pytanie to inna zgoda
+drugie = l.az("pyta")["pyt"]
+klikniete.clear(), l.bylo.clear()
+l.mow(t="zgoda", tak=True, pyt=pierwsze)
+sprawdz((l.az("pyta", 2) or {}).get("pyt"), drugie, "spóźnione „tak” na poprzednie pytanie przypomina telefonowi obecne")
+sprawdz(klikniete, [], "i niczego nie zatwierdza")
+l.mow(t="zgoda", tak=False)
+sprawdz(atrapa.czekaj(lambda: klikniete == [False], 1), True, "starsza aplikacja, która nie podaje pytania, działa jak dotąd")
+s.pokaz("spoczynek")
+klikniete.clear()
+l.mow(t="zgoda", tak=True, pyt=pierwsze)
+l.mow(t="daj", co="plany"), l.az("plany")
+sprawdz(klikniete, [], "gdy pytania już nie ma, „tak” nie znaczy nic")
+
+
+def klik(tak):
+    with s.zamek:   # jak prawdziwe: przyjęcie zgody też czeka na zamek
+        klikniete.append((tak, s.telefon._pytanie()))
+
+
+s.zgoda_klikiem = klik
+with s.zamek:   # następne pytanie wchodzi dokładnie wtedy, gdy „tak” na poprzednie jest już w drodze
+    s.pokaz("pyta", tekst="Usunąć stary folder?")
+    stare = l.az("pyta")["pyt"]
+    l.mow(t="zgoda", tak=True, pyt=stare)
+    time.sleep(0.4)
+    s.pokaz("pyta", tekst="Usunąć wszystko?")
+time.sleep(0.4)
+sprawdz(klikniete, [], "„tak” nie przeskakuje na pytanie, które pojawiło się w trakcie jego przyjmowania")
+s.pokaz("spoczynek")
+s.zgoda_klikiem = prawdziwy
+
 # ---- głos: trzymasz, mówisz, puszczasz ----
 Wypowiedz.slowa = ["otwórz", "kalendarz", "na", "jutro"]
 s.mozg.scenariusz = [[[("tekst", "Otwarty.")]]] * 6
@@ -207,7 +246,18 @@ if s.dosw:
     sprawdz(len(l.az("znalezione")["wpisy"]) >= 1, True, "szukanie w dzienniku")
 s.pory.dodaj("jutro 9:00", "zadzwoń do Ani")
 l.mow(t="daj", co="plany")
-sprawdz([p["pelne"] for p in l.az("plany")["plany"]], ["zadzwoń do Ani"], "plany")
+p = l.az("plany")
+sprawdz([x["pelne"] for x in p["plany"]], ["zadzwoń do Ani"], "plany")
+sprawdz(p["minutniki"], [], "bez minutników")
+s.widgety.pokaz("minutnik", tytul="Makaron", sekundy=480, gotowe="")
+nr = next(iter(s.widgety.pokazane))
+l.bylo.clear()
+l.mow(t="daj", co="plany")
+m = l.az("plany")["minutniki"]
+sprawdz([(x["nr"], x["tytul"], x["ile"], 470 < x["zostalo"] <= 480) for x in m], [(nr, "Makaron", 480, True)], "minutnik, który chodzi, z tym, ile mu zostało")
+s.widgety.po_minutniku(nr)
+l.mow(t="daj", co="plany")
+sprawdz(l.az("plany")["minutniki"], [], "zatrzymany w notchu znika też z telefonu")
 a = s.agenci.zlec("znajdź loty", "Loty", "research")
 l.mow(t="daj", co="agenci")
 sprawdz([a["nazwa"] for a in l.az("wszyscy_agenci")["agenci"]], ["Loty"], "agenci")

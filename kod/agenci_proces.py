@@ -55,7 +55,11 @@ NA_ZGODE_S = 120      # tyle czeka pytanie; bez odpowiedzi agent tej jednej rzec
 BEZ_ODPOWIEDZI = ("To nie jest odmowa. Zrób najpierw całą resztę, a na końcu spróbuj tej rzeczy jeszcze raz, dokładnie tak samo: użytkownik "
                   "zostanie zapytany ponownie. Dopiero gdy i wtedy nie odpowie, zostaw ją i napisz w wyniku, czego brakuje.")
 NA_SZUKANIE_S = 90
-NA_PRACE_S = 30 * 60
+NA_PRACE_S = 30 * 60   # co tyle sprawdzamy, czy agentowi coś przybyło; kto idzie do przodu, pracuje dalej, ile trzeba
+NOWYCH_KROKOW = 3      # tyle różnych kroków od poprzedniego sprawdzenia to też postęp: research długo nie zapisuje żadnego pliku
+NA_SLOWO_S = 90        # tyle ma na zdanie, na czym stanęło, gdy przez ten czas nie przybyło nic
+UTKNELAS = ("[Program: od {ile} minut nie przybył żaden plik, etap ani krok, którego by już nie było. Nie używaj teraz narzędzi. Napisz użytkownikowi w dwóch, trzech zdaniach: "
+            "co jest zrobione, na czym stoisz i co już próbowałaś, i zadaj jedno pytanie, od którego zależy, co dalej. Gdy odpowie, będziesz pracować dalej.]")
 NA_POKAZANIE_S = 10 * 60  # tyle pytanie o zgodę czeka na wolną wyspę; NA_ZGODE_S liczy się dopiero, gdy je widać
 NAJDLUZEJ_CZUWA_S = 6 * 3600
 PO_WYNIKU_S = 15 * 60  # tyle agent pamięta zadanie, żeby dało się dopytać
@@ -605,7 +609,14 @@ def na_wyspe(tekst: str, o_plikach: bool = True) -> str:
     return "Skończyłam. Zapytaj mnie o szczegóły."
 
 
+def odsun(zegar: "asyncio.Timeout | None", o: float):
+    with contextlib.suppress(RuntimeError):   # tura skończyła się w tej samej chwili
+        if zegar is not None and zegar.when() is not None:
+            zegar.reschedule(zegar.when() + o)
+
+
 class Agent:
+    bez_limitu = False          # czas jest twardy: tak ma szybkie szukanie, na które użytkownik czeka
     stan: Stan | None = None    # co już widział; ma je tylko ten, kto może sięgnąć do plików i okien
 
     def __init__(self, w: dict):
@@ -623,12 +634,19 @@ class Agent:
         self.termin: asyncio.Timeout | None = None
         self.praca: asyncio.Task | None = None
         self.katalog: Path | None = None
+        self.rozne_kroki: set[int] = set() # odciski tego, co naprawdę uruchomił: jego własny opis („próba 7”) o postępie nic nie mówi
+        self.byly_etapy: set[tuple] = set()
         self.etapy: dict[str, dict] = {}   # lista zadań agenta: znak -> nazwa i stan
         self.wyslany_plan: tuple | None = None
         self.wywolania: dict[str, tuple[str, dict]] = {}  # które narzędzie dało ten wynik
         self.czemu_nie = ""                # co użytkownik powiedział zamiast zgody, gdy pyta sama Sowa
         self.klatki: Path | None = None    # obrazki do podglądu; znikają razem z agentem
         self.klatka = 0
+
+    @staticmethod
+    def odcisk(narzedzie: str, dane: dict) -> str:
+        """Ta sama rzecz, choćby agent opisał ją innymi słowami."""
+        return json.dumps([narzedzie, {k: v for k, v in dane.items() if k not in ("description", "timeout", "run_in_background")}], sort_keys=True, ensure_ascii=False)
 
     def krok(self, opis: str):
         if opis:
@@ -717,6 +735,8 @@ class Agent:
             try:
                 if isinstance(b, ToolUseBlock):
                     self.wywolania[b.id] = (b.name, b.input)
+                    if not b.name.startswith("mcp__postep__"):
+                        self.rozne_kroki.add(hash(self.odcisk(b.name, b.input)))
                     self.krok(opis_kroku(b.name, b.input, self.nazwa_celu(b.name, b.input)))
                     if glowny:
                         self.zanotuj_etapy(b.name, b.input)
@@ -746,6 +766,8 @@ class Agent:
             widac = self.widac[pid] = asyncio.Event()
             wypisz(t="pyta", id=self.id, pid=pid, tresc=tresc, **o_co)
             czekanie = asyncio.ensure_future(widac.wait())
+            zegar, od, cale = self.termin, time.monotonic(), NA_POKAZANIE_S + NA_ZGODE_S
+            odsun(zegar, cale)   # czekanie na użytkownika nie zabiera czasu na pracę
             try:
                 await asyncio.wait({odp, czekanie}, timeout=NA_POKAZANIE_S, return_when=asyncio.FIRST_COMPLETED)
                 return await asyncio.wait_for(odp, NA_ZGODE_S if widac.is_set() else 0.01)
@@ -753,6 +775,7 @@ class Agent:
                 wypisz(t="bez_odpowiedzi", id=self.id, pid=pid)
                 return None
             finally:
+                odsun(zegar, time.monotonic() - od - cale)
                 czekanie.cancel()
                 self.pytania.pop(pid, None)
                 self.widac.pop(pid, None)
@@ -762,21 +785,55 @@ class Agent:
         czytelnik = asyncio.create_task(self.czytaj_silnik())
         try:
             tekst: str | None = self.zadanie
+            stoi = False
             while True:
+                pilnuje = asyncio.create_task(self.przedluzaj()) if self.bez_limitu and not stoi else None
                 try:
-                    async with asyncio.timeout(self.limit_s) as self.termin:
+                    async with asyncio.timeout(NA_SLOWO_S if stoi else self.limit_s) as self.termin:
                         wynik = await zrob(tekst)
                     self.oddaj(wynik)
                 except TimeoutError:
                     await self.przerwij_silnik()
+                    if self.bez_limitu and not stoi:   # zamiast kończyć, mówi, na czym stoi, i pyta
+                        tekst, stoi = UTKNELAS.format(ile=max(1, round(self.limit_s / 60))), True
+                        continue
                     wypisz(t="blad", id=self.id, tekst="Nie zdążyłam w wyznaczonym czasie.", **self.dorobek())
                 except BladSilnika as blad:   # silnik żyje i pamięta zadanie, więc „spróbuj jeszcze raz” trafi do niego
                     wypisz(t="blad", id=self.id, tekst=f"Nie dokończyłam: {czemu(blad)}.", szczegoly=str(blad)[:300], **self.dorobek())
+                finally:
+                    self.termin = None
+                    if pilnuje is not None:
+                        pilnuje.cancel()
+                stoi = False
                 if (dalej := await self.co_dalej()) is None:
                     return
                 tekst = dalej or None   # pusty: silnik ruszył sam, bo skończyło się coś, na co agent czekał
         finally:
             czytelnik.cancel()
+
+    async def przedluzaj(self):
+        """Tuż przed końcem czasu patrzy, czy od poprzedniego razu coś przybyło. Do 27.12.2026 agent, któremu szło dobrze, i tak kończył po pół godzinie."""
+        bylo, krok = self.slad(), min(1.0, self.limit_s / 20)
+        while True:
+            await asyncio.sleep(krok)
+            t = self.termin
+            if t is None or t.when() is None or asyncio.get_running_loop().time() < t.when() - 2 * krok:
+                continue
+            jest = self.slad()
+            if jest != bylo:   # inaczej patrzy dalej: czekanie albo pytanie do użytkownika mogło właśnie odsunąć koniec
+                bylo = jest
+                odsun(t, asyncio.get_running_loop().time() + self.limit_s - t.when())
+
+    def slad(self) -> tuple:
+        """Po czym widać, że praca idzie do przodu: pliki, etapy i kroki, których jeszcze nie było. Ten sam krok po raz dziesiąty to nie postęp."""
+        pliki = []
+        with contextlib.suppress(OSError):   # wszystkie, a nie pierwsze dwadzieścia jak w pliki_w; folder w trakcie pracy się zmienia
+            for p in self.katalog.rglob("*") if self.katalog is not None else ():
+                if p.is_file() and not any(c.startswith(".") for c in p.relative_to(self.katalog).parts):
+                    w = p.stat()
+                    pliki.append((str(p), w.st_size, w.st_mtime_ns))
+        self.byly_etapy |= {(znak, e["stan"]) for znak, e in self.etapy.items()}   # przestawianie tam i z powrotem to nie postęp
+        return frozenset(pliki), len(self.byly_etapy), len(self.rozne_kroki) // NOWYCH_KROKOW
 
     def dorobek(self) -> dict:
         """Co już powstało, gdy praca się urwała."""
@@ -916,6 +973,7 @@ POCZEKAJ = "mcp__postep__poczekaj"
 
 class Praca(Agent):
     limit_s = NA_PRACE_S
+    bez_limitu = True
 
     def __init__(self, w: dict):
         super().__init__(w)
@@ -932,11 +990,6 @@ class Praca(Agent):
         self.jednorazowe: set[str] = set()  # wstrzymane przez klasyfikator, na które użytkownik się zgodził: przejdą raz
         self.odmowione: set[str] = set()    # o to samo nie pytamy drugi raz
         self.bez_odpowiedzi: set[str] = set()  # nikt nie odpowiedział: o to wolno zapytać jeszcze jeden raz
-
-    @staticmethod
-    def odcisk(narzedzie: str, dane: dict) -> str:
-        """Ta sama rzecz, choćby agent opisał ją innymi słowami."""
-        return json.dumps([narzedzie, {k: v for k, v in dane.items() if k not in ("description", "timeout", "run_in_background")}], sort_keys=True, ensure_ascii=False)
 
     def nazwa_celu(self, narzedzie: str, dane: dict) -> str:
         if narzedzie != PRZEGLADARKA + "click":
@@ -967,8 +1020,7 @@ class Praca(Agent):
             self.czuwal += ile
             if self.czuwal > NAJDLUZEJ_CZUWA_S:
                 return {"content": [{"type": "text", "text": "Czekasz już za długo. Napisz użytkownikowi, na czym stanęło."}], "is_error": True}
-            if self.termin is not None and self.termin.when() is not None:
-                self.termin.reschedule(self.termin.when() + ile)   # czekanie nie zabiera czasu na pracę
+            odsun(self.termin, ile)   # czekanie nie zabiera czasu na pracę
             ile_przed, koniec = self.ile_dopiskow, time.time() + ile
             while time.time() < koniec and self.ile_dopiskow == ile_przed:
                 await asyncio.sleep(min(0.5, max(0.0, koniec - time.time())))
@@ -1038,7 +1090,7 @@ class Praca(Agent):
                                                                "--output-dir", str(self.katalog / ".przegladarka")],
                                        "env": {"npm_config_cache": str(DOM / ".npm")}}  # przeglądarka stoi poza piaskownicą: bez tego pobierałaby się przy każdym agencie
         return ClaudeAgentOptions(
-            model=MODEL_RESEARCHU if self.szybki else MODEL_PRACY, effort="low" if self.szybki else None, cwd=str(self.katalog), cli_path=shutil.which("claude"), permission_mode="auto", max_turns=150,
+            model=MODEL_RESEARCHU if self.szybki else MODEL_PRACY, effort="low" if self.szybki else None, cwd=str(self.katalog), cli_path=shutil.which("claude"), permission_mode="auto",
             system_prompt={"type": "preset", "preset": "claude_code", "append": SYSTEM_PRACY + (JAK_BADAC if self.szybki else "")},
             setting_sources=[],  # bez Twoich wtyczek, hooków i serwerów MCP: szybciej i zawsze tak samo
             verbatim_prompts=True,  # treść zadania bywa z ekranu: „@/plik” ani „/polecenie” w niej nic nie znaczą

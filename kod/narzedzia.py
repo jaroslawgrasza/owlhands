@@ -13,6 +13,7 @@ from anthropic.tools import ToolError
 import czekanie
 import czytanie
 import do_sesji
+import kolko
 import linie
 import media
 import nauka
@@ -51,6 +52,8 @@ EKRAN = [
 ]
 NA_EKRANIE = {n["name"] for n in EKRAN}
 OGLADA = {"screenshot", "zoom", "wait", "wybierz_ekran"}                      # wolno od razu, także zanim zdanie się skończy
+POZA_EKRANEM = {"moj_ekran", "agenci"}   # ich skutku nie widać na ekranie użytkownika, więc powtórkę poznajemy po odpowiedzi
+NIE_KOLKO = {"refleks", "dyzur"}   # gra i strona w tle mają własną miarę postępu (refleks.Miara), a „czekaj” w kółko jest tam zwykłą pracą
 BEZ_ZRZUTU = {"posluchaj", "rysuj", "zlec_agentowi", "agenci", "wycisz_mikrofon", "patrz_przez_kamere", "rozmawiaj_na_glos", "wiesci_z_sesji", "patrz_na_ekran", "tryb_auto", "widziane", "media", "moj_ekran", "pokaz_widget", "aplikacja_w_notchu", "przeczytane"} | linie.PAMIECI | linie.POR | linie.CZEKANIA   # nic nie zmieniają na ekranie, więc nie ma czego oglądać
 
 
@@ -79,6 +82,12 @@ def tekst(t: str) -> dict:
     return {"type": "text", "text": t}
 
 
+def poza_ekranem(nazwa: str, dane: dict, bloki: list[dict]) -> tuple[str, dict]:
+    """Do kolko.py: co odpowiedział jej własny ekran albo agenci, razem z obrazem, bo Blender czy gra nie mówią o swoim oknie nic i sam tekst jest zawsze ten sam."""
+    patrzy = nazwa == "moj_ekran" and dane.get("co") in ("zobacz", "lista")
+    return "moj_ekran patrzy" if patrzy else nazwa, dane | {"wynik": hash(repr(bloki))}
+
+
 class Wykonawca:
     def __init__(self, sowa, z, pulpit, funkcje: list):
         self.sowa, self.z, self.pulpit = sowa, z, pulpit
@@ -105,12 +114,15 @@ class Wykonawca:
         self.sprawdzone = False      # po skoku: czy cel pierwszej akcji nadal wygląda tak samo
         self.wyjsc = 0               # ile razy to zadanie sięgnęło do internetu
         self.zgadniete: set[str] = set()   # strony główne otwarte bez szukania
+        self.kolko, self.slyszala = kolko.Kolko(), len(z.dopowiedziane)
+        self.na_ekranie: list[tuple[str, dict]] = []   # akcje tej wiadomości, po których na ekranie powinno się coś zmienić
 
     def __call__(self, nazwa: str, dane: dict, miejsce) -> tuple[list[dict], bool]:
         z = self.z
         if miejsce.numer == 0:
             self.akcje, z.zaczete, z.udane, self.nieudana, self.przerwana, self.umowione, self.ustawione = [], 0, 0, False, False, [], []
             self.po_czekaniu, z.czeka = False, []
+            self.na_ekranie = []
             self.wiadomosci += 1
             z.najpierw_slowa = False
             if self.po_nazwie:
@@ -119,8 +131,16 @@ class Wykonawca:
                 z.slad.wiadomosc = self.wiadomosci
         if z.stop.is_set():
             raise Przerwano
-        if self.wiadomosci > self.sowa.arg.kroki:
+        if 0 < self.sowa.arg.kroki < self.wiadomosci:
             return [tekst("Limit kroków na jedno polecenie się skończył. Nic więcej nie rób, napisz krótko, na czym stanęło.")], True
+        if len(z.dopowiedziane) != self.slyszala:   # nowa wskazówka: może właśnie teraz to samo ma się udać
+            self.slyszala = len(z.dopowiedziane)
+            self.kolko.od_nowa()
+        if self.kolko.stoi and nazwa not in linie.CZEKANIA | {"zakoncz"}:
+            self.nieudana = True
+            return [tekst(kolko.STOISZ)], True
+        if nazwa not in BEZ_ZRZUTU | {"zakoncz"} | NIE_KOLKO:
+            self.na_ekranie.append((nazwa, dane))
         self.akcje.append(nazwa)
         czyta = nazwa == "przeczytaj" and dane.get("jak") != "przewijaj" or nazwa == "sesja" and not dane.get("tresc")   # niczego nie rusza, więc nie znaczy jeszcze, że to już
         z.na_swoim = "moj_ekran" in self.akcje and not set(self.akcje) - BEZ_ZRZUTU - OGLADA - {"zakoncz"}
@@ -155,6 +175,8 @@ class Wykonawca:
             bloki, blad = [tekst(f"Nie wyszło: {type(b).__name__}: {b}")], True
             z.zapisz(f"  (nie wyszło: {type(b).__name__}: {str(b)[:200]})", na_ekran=False)
         self.nieudana = self.nieudana or blad
+        if nazwa in POZA_EKRANEM:
+            self.na_ekranie.append(poza_ekranem(nazwa, dane, bloki))
         if z.cudzy and not blad and nazwa not in OGLADA | BEZ_ZRZUTU:
             z.cudzy = 0   # ma już głos: jej własne pisanie system liczy jak czyjeś, więc dalej czekałaby sama na siebie
         if self.wczesna:  # zrobione; wynik oddajemy razem z resztą zdania, bo dopiero wtedy wiadomo, co dalej
@@ -173,11 +195,24 @@ class Wykonawca:
         if blad or nazwa not in BEZ_ZRZUTU | linie.CICHE | {"zakoncz", "umiem"}:
             self.sowa.nie_koniec(z, nowe=nazwa == "refleks")
         if miejsce.ostatnie():
-            bloki += self.sowa.dodatki_tury(z, self.pulpit, self.akcje)
+            bloki += self.sowa.dodatki_tury(z, self.pulpit, self.akcje) + self._w_kolko()
         if z.sprawdza is not None and (czyta or any(b["type"] == "image" for b in bloki)) and not self.sowa.czekanie.wolno(z.sprawdza):   # w trakcie patrzenia ktoś otworzył hasła albo bank
             self.sowa.odpusc(z)
             raise Przerwano
         return bloki, blad
+
+    def _w_kolko(self) -> list[dict]:
+        """Po zrzucie, na którym widać skutek całej wiadomości: czy to nie jest znowu to samo."""
+        try:
+            widok = self.po_nazwie.s.widok if self.po_nazwie else None
+            klatka = kolko.NIGDZIE if all(n.split()[0] in POZA_EKRANEM for n, _ in self.na_ekranie) else self.pulpit.widziane.get(self.pulpit.ekran.id)
+            uwaga = self.kolko.zanotuj(self.na_ekranie, klatka, None if klatka is kolko.NIGDZIE else sposoby.odcisk(widok))
+        except Exception as b:  # noqa: BLE001  (akcja się udała, a to tylko dopisek)
+            print(f"  (kółko: {b!r})")
+            return []
+        if uwaga:
+            self.z.zapisz(f"  (kółko: {self.kolko.ile}. wiadomość, zmian sposobu {self.kolko.zmian}{', pytam użytkownika' if self.kolko.stoi else ''})", na_ekran=False)
+        return [tekst(uwaga)] if uwaga else []
 
     # ---- internet: szuka silnik, my mówimy, czy wolno, i pokazujemy to w notchu ----
     def przed_siecia(self, nazwa: str, dane: dict) -> str:

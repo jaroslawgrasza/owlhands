@@ -28,9 +28,11 @@ import drzewo as drzewo_mod
 import linie
 import monitory
 import obecnosc
+import prywatne
 import przod
 import tajemnice
 from nazwy import LICZBY, norm
+from prywatne import FAKT, NIE, PROGRAMY_NIE, PRYWATNE, TAK  # noqa: F401  (czekanie.py bierze je stąd)
 
 dostepnosc.po_jednym()   # ScreenCaptureKit wczytał się po tamtym zamku, a obserwator pracuje obok innych wątków
 
@@ -48,23 +50,6 @@ NOWY_WIDOK = 12                       # tyle nowych napisów naraz to nowa treś
 NAPISOW, NAPIS, TYTUL = 5, 80, 70
 DO_WIADOMOSCI, DO_WIADOMOSCI_S = 8, 10 * 60
 NA_PYTANIE, NA_PYTANIE_ZN = 60, 5000
-
-# ---- na co nie patrzy ----
-# Tu nie notuje nic, nawet nazwy.
-PROGRAMY_NIE = re.compile(r"^(passwords|hasła|keychain access|dostęp do pęku kluczy|1password.*|bitwarden.*|dashlane.*|lastpass.*|keepass\w*|proton pass|nordpass|enpass|authy.*|"
-                          r"securityagent|coreautha|loginwindow|wallet|portfel|universalaccessauthwarn)$", re.I)
-STRONY_NIE = re.compile(r"(^|\.)(mbank|ipko|pkobp|inteligo|ing|ingbank|santander|bzwbk|erstebank|pekao\w*|bankmillennium|millenet|aliorbank|bnpparibas|credit-agricole|velobank|nestbank|bosbank|"
-                        r"citibank\w*|citi|revolut|wise|paypal|blik|przelewy24|payu|tpay|n26|chase|hsbc|barclays|binance|coinbase|kraken|zonda\w*|"
-                        r"1password|bitwarden|lastpass|dashlane|pacjent|medicover|luxmed|enel|znanylekarz|podatki|login|accounts|konto|sso|auth)\.", re.I)
-TYTULY_NIE = re.compile(r"\b(bank|banku|bankowo\w+|zaloguj|logowanie|log ?in|sign ?in|e-?recept\w*|wyniki badań)\b", re.I)
-PRYWATNE = re.compile(r"incognito|inprivate|private browsing|przeglądanie prywatne|prywatne przeglądanie|okno prywatne|private window|tryb incognito", re.I)
-# Tu notuje sam fakt, że coś przyszło, bez słowa treści: rozmowy, poczta, terminale.
-PROGRAMY_FAKT = re.compile(r"^(messages|wiadomości|whatsapp.*|telegram.*|signal|messenger.*|discord.*|slack|microsoft teams.*|teams|mail|poczta|microsoft outlook|outlook|spark.*|viber.*|skype.*|"
-                           r"thunderbird|mimestream|superhuman|facetime|telefon|phone|zoom.*|webex.*|"
-                           r"terminal|iterm2?|warp|ghostty|kitty|alacritty|wezterm|hyper|tabby)$", re.I)
-STRONY_FAKT = re.compile(r"(^|\.)(web\.whatsapp|messenger|mail\.google|outlook\.\w+|poczta\.\w+|poczta|teams\.\w+|web\.telegram|discord|slack|meet\.google|mail\.proton|zoom)\.|/(?:messages|direct)(?:/|$)", re.I)
-NIE, FAKT, TAK = "nie", "fakt", "tak"
-
 
 # ---- ruch na obrazie ----
 class Ruch:
@@ -505,12 +490,7 @@ class Widzi(Oczy):
 
     # ---- co z tego wynika ----
     def strefa(self, w: "drzewo_mod.Widok", tytul: str) -> str:
-        program, adres = w.aplikacja.strip(), re.sub(r"^\w+://", "", w.adres or w.strona)
-        host = adres.split("/", 1)[0]
-        if (PROGRAMY_NIE.match(program) or any(norm(program) == norm(p) or p and norm(p) in norm(w.strona) for p in self.pomijane) or host and STRONY_NIE.search(host)
-                or TYTULY_NIE.search(tytul) or PRYWATNE.search(tytul) or any(e.podrola == "AXSecureTextField" or len(e.nazwa) < 40 and PRYWATNE.fullmatch(e.nazwa.strip()) for e in w.elementy)):
-            return NIE
-        return FAKT if PROGRAMY_FAKT.match(program) or adres and STRONY_FAKT.search(adres) else TAK
+        return prywatne.strefa(w.aplikacja, w.adres, w.strona, tytul, any(e.podrola == "AXSecureTextField" for e in w.elementy), (e.nazwa for e in w.elementy), self.pomijane)
 
     def zanotuj(self, teraz: float, program: str, tekst: str):
         self.dziennik.dopisz(Wpis(teraz, program, tekst, self.od_ruchu() > SAMO_BEZ_RUCHU_S))

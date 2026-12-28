@@ -69,6 +69,9 @@ for i in range(6):
     s.wynik(i)
 sprawdz(set(s.najlepsze()) == {"a", "pozniej"}, "liczba, która pojawia się dopiero w dalszej części gry, też się stroi", s.najlepsze())
 
+s = rs.Strojenie()
+sprawdz(s.wynik(20) == {} and s.do_zapisu() == {} and not s.utknelo(), "wynik() bez nastaw() tylko liczy próby (do 28.12.2026 program od tego padał)")
+
 koniec, _, s = graj(skok, {"wyprzedzenie": (.12, .02, .4)}, 20, 3)
 z = s.do_zapisu()
 d = rs.Strojenie(z)

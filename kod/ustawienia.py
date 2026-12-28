@@ -14,7 +14,7 @@ import ucho
 import wysilek
 
 SUWAKI = {"sluch": 0.66, "cierpliwosc": 0.28, "namysl": 0.25, "ostroznosc": 0.0, "glos": 1.0}
-PRZELACZNIKI = {"uczy": True, "wiesci": True, "dzwieki": True, "widzi": False, "auto": False}   # widzi: stałe widzenie ekranu (widzi.py), auto: tryb auto (auto.py); oba tylko na życzenie
+PRZELACZNIKI = {"uczy": True, "wiesci": True, "dzwieki": True, "widzi": False, "auto": False, "astra": False}   # widzi: stałe widzenie ekranu (widzi.py), auto: tryb auto (auto.py), astra: ogląda gry Refleksu (refleks_astra.py), a obraz z gry idzie do OpenAI. Wszystkie trzy tylko na życzenie
 NAMYSL = wysilek.KOLEJNOSC
 SPOKOJ, ZMIANY, KAZDY_KROK = range(3)   # ostrożność
 

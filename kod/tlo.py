@@ -127,6 +127,12 @@ def ramka_okna(wid: int) -> tuple[float, float, float, float]:
     return r[0], r[1], r[2], r[3]
 
 
+def tytul_okna(wid: int) -> str | None:
+    """Tytuł z listy okien: ułamek milisekundy i bez pytania programu, więc można pytać kilka razy na sekundę. None: system go nie podaje."""
+    w = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionIncludingWindow, wid) or []
+    return next((str(x["kCGWindowName"]) for x in w if int(x["kCGWindowNumber"]) == wid and x.get("kCGWindowName") is not None), None)
+
+
 def numer_okna(el) -> int | None:
     wid = c_uint32()
     return wid.value if okno_elementu(objc.pyobjc_id(el), byref(wid)) == 0 and wid.value else None
@@ -879,10 +885,18 @@ _wlaczone: dict[int, str] = {}  # programy, którym włączyliśmy drzewo stron;
 _budzone: set[int] = set()  # okna, w których czekaliśmy już na przebudzenie strony
 
 
-def _wiele(el, chce: tuple = CHCE) -> dict:
+_NIE_MA = {AX.kAXErrorNoValue, AX.kAXErrorAttributeUnsupported, AX.kAXErrorInvalidUIElement}       # „nie mam tego”, a nie „nie odpowiem”
+
+
+def _wiele(el, chce: tuple = CHCE, bledy: set | None = None) -> dict:
+    """bledy: gdy podane, dostaje nazwy właściwości, o które program nie odpowiedział, choć mogą tam być; "" to cały element."""
     blad, wartosci = AX.AXUIElementCopyMultipleAttributeValues(el, chce, 0, None)
     if blad != 0 or wartosci is None:
+        if bledy is not None and blad not in _NIE_MA:
+            bledy.add("")
         return {}
+    if bledy is not None:
+        bledy |= {n for n, w in zip(chce, wartosci) if isinstance(w, AX.AXValueRef) and AX.AXValueGetType(w) == AX.kAXValueAXErrorType and AX.AXValueGetValue(w, AX.kAXValueAXErrorType, None)[1] not in _NIE_MA}
     return {n: w for n, w in zip(chce, wartosci) if not (isinstance(w, AX.AXValueRef) and AX.AXValueGetType(w) == AX.kAXValueAXErrorType)}
 
 
@@ -929,6 +943,16 @@ def _jest_strona(el, glebokosc: int = 0) -> bool:
     return False
 
 
+def adres_z_drzewa(okno, najwiecej: int = 400) -> str:
+    """Adres strony w tym oknie, szukany od góry: pytanie „co jest pod tym punktem” nie działa, gdy okno stoi poza ekranem albo na innym biurku."""
+    kolejka = [okno]
+    for el in kolejka:                       # rośnie w trakcie
+        if _atrybut(el, "AXRole") == "AXWebArea":
+            return str(_atrybut(el, "AXURL") or "")
+        kolejka += list(_atrybut(el, "AXChildren") or [])[:max(0, najwiecej - len(kolejka))]
+    return ""
+
+
 def schowaj_drzewa():
     for pid, nazwa in _wlaczone.items():
         if nazwa == "AXEnhancedUserInterface":  # spowalnia Chrome'a, więc nie zostaje po nas
@@ -936,8 +960,9 @@ def schowaj_drzewa():
     _wlaczone.clear()
 
 
-def przeczytaj(pid: int, wid: int, limit_s: float = 1.5, najwiecej: int = 6000) -> tuple[list[dict], list[str]]:
-    """(rzeczy, w które da się kliknąć albo coś wpisać; teksty okna po kolei). Ramki w punktach, od lewego górnego rogu okna."""
+def przeczytaj(pid: int, wid: int, limit_s: float = 1.5, najwiecej: int = 6000, slad: dict | None = None) -> tuple[list[dict], list[str]]:
+    """(rzeczy, w które da się kliknąć albo coś wpisać; teksty okna po kolei). Ramki w punktach, od lewego górnego rogu okna.
+    slad: gdy podany, dostaje „adresy” wszystkich stron w oknie, z ramkami w środku włącznie, „uciete”, gdy odczyt nie objął całego okna, „haslo”, gdy jest w nim pole na hasło, „pola”: nazwy i podpowiedzi wszystkich pól, i „gluche”, gdy jest w nim wielka pusta grupa."""
     okno = okno_ax(pid, wid)
     if okno is None:
         return [], []
@@ -950,10 +975,22 @@ def przeczytaj(pid: int, wid: int, limit_s: float = 1.5, najwiecej: int = 6000) 
     def idz(el, glebokosc: int, wlasciciel: dict | None, www: bool = False):
         nonlocal ile, gluche
         if ile >= najwiecej or time.time() > koniec or glebokosc > 70:
+            if slad is not None:
+                slad["uciete"] = True
             return
         ile += 1
-        w = _wiele(el)
+        bledy: set | None = None if slad is None else set()
+        w = _wiele(el, CHCE, bledy) if bledy is not None else _wiele(el)
         rola = str(w.get("AXRole") or "")
+        if bledy and (bledy & {"", "AXRole", "AXChildren"} or rola in POLA and bledy & {"AXSubrole", "AXTitle", "AXDescription", "AXPlaceholderValue", "AXHelp", "AXPosition", "AXSize"}):
+            slad["uciete"] = True            # nie odpowiedział, a dalej jest w oknie: pod nim może być wszystko, a pole może być na hasło
+        if slad is not None and w.get("AXSubrole") == "AXSecureTextField":
+            slad["haslo"] = True             # także takie, które nie mówi, gdzie stoi, więc nie trafi na listę rzeczy
+        if slad is not None and rola in POLA:
+            slad.setdefault("pola", []).extend(filter(None, map(_tekst, map(w.get, ("AXTitle", "AXDescription", "AXPlaceholderValue", "AXHelp")))))
+        if slad is not None and rola == "AXWebArea":
+            slad.setdefault("adresy", []).append(adres := str(_atrybut(el, "AXURL") or ""))
+            slad["uciete"] = slad.get("uciete", False) or not adres
         if rola in ("AXMenuBar", "AXScrollBar", "AXSplitter"):
             return
         wartosc = w.get("AXValue")
@@ -984,7 +1021,10 @@ def przeczytaj(pid: int, wid: int, limit_s: float = 1.5, najwiecej: int = 6000) 
             m = _miejsce(w)
             gluche = gluche or bool(m and m[2] >= 200 and m[3] >= 150)
         if rola in LISTY and len(dzieci) > 60:  # skrzynka z tysiącami listów: czytamy to, co widać
-            dzieci = _atrybut(el, "AXVisibleRows") or _atrybut(el, "AXVisibleChildren") or list(dzieci)[:60]
+            widac = _atrybut(el, "AXVisibleRows") or _atrybut(el, "AXVisibleChildren")
+            if slad is not None and not widac:
+                slad["uciete"] = True
+            dzieci = widac or list(dzieci)[:60]
         for d in dzieci:
             idz(d, glebokosc + 1, wlasciciel, www or rola == "AXWebArea")
 
@@ -996,7 +1036,11 @@ def przeczytaj(pid: int, wid: int, limit_s: float = 1.5, najwiecej: int = 6000) 
         while gluche and time.time() < do:
             time.sleep(0.05)
             elementy, teksty, koniec, ile, gluche = [], [], time.time() + limit_s, 0, False
+            if slad is not None:
+                slad.clear()
             idz(okno, 0, None)
+    if slad is not None:
+        slad["gluche"] = gluche              # wielka pusta grupa: w przeglądarce strona, która jeszcze nie mówi, a gdzie indziej zwykle po prostu plansza gry
     return elementy, teksty
 
 

@@ -83,6 +83,7 @@ class Telefon(pasek.Pasek):
         self.skrzynka: queue.SimpleQueue = queue.SimpleQueue()
         self.zamek, self.trwale, self.scena, self.widget = threading.Lock(), {}, [], False
         self.sprawdz_dziennik, self.prob, self.ostatni_wpis, self.przeczytana_o = 0.0, 0, 0, 0.0
+        self.pyt = time.time_ns() % (1 << 30)   # numery pytań: po ponownym uruchomieniu nie mogą się powtórzyć, bo telefon mógł zapamiętać stary
         self.ucho = ucho_telefonu or UchoTelefonu(sowa, czy_wyciszony)
 
     def _powiedz(self, tekst: str):
@@ -100,6 +101,9 @@ class Telefon(pasek.Pasek):
                 dane = {k: dane[k] for k in Z_WIDGETU if k in dane}
             zd = {"t": t, **dane}
             with self.zamek:
+                if t == "pyta":   # dwa pytania mogą mieć tę samą treść, a zgoda dotyczy jednego
+                    self.pyt += 1
+                    zd["pyt"] = self.pyt
                 if t in TRWALE:
                     self.trwale[t] = zd
                 elif t in ("spoczynek", "cisza"):
@@ -128,6 +132,16 @@ class Telefon(pasek.Pasek):
                 self.scena = []
             trwale, scena = list(self.trwale.values()), list(self.scena)
         return [{"t": "witaj", "pid": os.getpid()}, *trwale, *scena, self._dziennik(), {"t": "widget_jest", "jest": self.widget}]
+
+    def _pytanie(self) -> int | None:
+        with self.zamek:
+            return next((x["pyt"] for x in self.scena if x["t"] == "pyta"), None)
+
+    def _minutniki(self) -> list[dict]:
+        w = self.sowa.widgety
+        with w.zamek:
+            chodza = [(nr, x, x["od"] + x["sekundy"] - time.time()) for nr, x in w.pokazane.items() if w._odlicza(x)]
+        return [{"nr": nr, "tytul": x.get("tytul", ""), "ile": x["sekundy"], "zostalo": round(z, 1)} for nr, x, z in chodza if z > 0]
 
     # ---------- dane ----------
     def _baza(self):
@@ -171,7 +185,7 @@ class Telefon(pasek.Pasek):
         if co == "agenci":
             return {"t": "wszyscy_agenci", "agenci": [self._agent(a) for a in sorted(s.agenci.agenci.values(), key=lambda a: -a.start)[:30]]}
         if co == "plany":
-            return {"t": "plany", "plany": self._plany()}
+            return {"t": "plany", "plany": self._plany(), "minutniki": self._minutniki()}
         if co == "sesje":
             return {"t": "sesje", "sesje": self._sesje()}
         return None
@@ -216,6 +230,14 @@ class Telefon(pasek.Pasek):
         elif t == "wylacz":
             print("  (wyłączona z telefonu)")
             os.kill(os.getpid(), signal.SIGTERM)
+        elif t == "zgoda":
+            with s.zamek:   # pytanie zmienia się razem z numerem pod tym zamkiem, więc między sprawdzeniem a przyjęciem zgody nie wejdzie następne
+                if aktualna := "pyt" not in zd or zd["pyt"] == self._pytanie():
+                    s.od_wyspy(dict(zd))
+            if not aktualna:   # palec trafił w poprzednie pytanie, zanim telefon zobaczył to
+                self._powiedz("odpowiedź na pytanie, którego już nie ma")
+                for x in self._na_start():
+                    self.skrzynka.put(x)
         elif t in WOLNO:
             s.od_wyspy({k: v for k, v in zd.items()})
 

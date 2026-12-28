@@ -10,6 +10,8 @@ O znaczenie (gdzie jest rzecz opisana słowami, jaka jest odpowiedź na pytanie 
 
 Czego pilnuje: limitu czasu, okna (zniknęło, zmieniło rozmiar, inna strona), pola tekstowego pod klawiaturą, groźnych przycisków pod klikiem,
 ręki użytkownika w tym samym oknie i programu, który się zawiesił, zajął za dużo pamięci albo prosi o coś, czego nie ma na liście PROSBY.
+
+Gdy na grę patrzy też Astra (refleks_astra.py), stąd dostaje klatki, i tylko z okna, które wolno jej pokazać. Program z jej poprawką ma dodatkowe zakazy (_astrze_nie_wolno).
 """
 import base64
 import collections
@@ -40,12 +42,16 @@ import cv2
 import numpy as np
 import Quartz
 
+import prywatne
 import rece
 import refleks_oko
 import refleks_raport
 import refleks_rzeczy
+import refleks_zmiany
 import ryzyko
+import tajemnice
 import tlo
+from nazwy import LICZBY, norm
 
 TU = Path(__file__).resolve().parent
 ZERKA = TU / "zerka"
@@ -56,6 +62,7 @@ FILM_CO_S, FILM_KLATEK = 0.1, 80
 NADZOR_CO_S = 0.03                # co tyle nadzór sprawdza okno, limit i pamięć
 NOTATEK, ZNAKOW_NOTATEK, ZDJEC = 40, 4000, 8    # tyle najwyżej dostaje model po końcu
 ZAWISL_S, PAMIEC_MB, OKO_CZEKA_S, BEZCZYNNY_S = 3.0, 1500, 60, 600
+ZGODA_S = 600                     # tyle jest ważna zgoda na zakup, wysłanie albo skasowanie: bez limitu czasu program mógłby ją wykorzystać dopiero jutro
 NAJWIECEJ_NA_S = 150              # tyle ruchów na sekundę to już błąd w programie, a nie gra
 NIE_POZNAL_S = 2.5                # tyle stoi widok, którego model nie znał, a program nic z nim nie robi: nadzór woła model
 NAZWA_S, BEZ_NAZWY_S = 2.0, 1.0   # tyle najdłużej pamięta, co jest pod klikiem: gdy to przycisk, który dalej wygląda tak samo, i gdy nie ma tam nic nazwanego (gra na płótnie)
@@ -82,6 +89,15 @@ POLSKIE = {"spacja": "space", "lewo": "left", "prawo": "right", "góra": "up", "
 STRZALKI = {"left": "←", "right": "→", "up": "↑", "down": "↓"}
 POLA = tlo.POLA | {"AXTextArea"}
 GUZIKI = {"AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton"}
+OCZU_S, KLATEK_W_PASKU = 3.2, 6   # tyle ostatnich klatek czeka na Astrę i tyle dostaje na jednym pasku
+OBRAZ_CO_S, CZYTA_OKNO_S = 0.4, 1.5    # co tyle strażnik sprawdza, czy to dalej to samo okno, i tyle najdłużej czyta je całe
+CZYTA_CO_S, CZYTA_ZNOWU_S = 2.0, 20.0  # tytuł, który miga, nie może czytać okna w kółko; odczyt, który się nie zmieścił, warto powtórzyć dopiero po chwili
+CZYTA_ZAWSZE_S, NAJRZADZIEJ_S, CZESC_CZASU = 10.0, 30.0, 0.01   # okienko logowania potrafi wyskoczyć pod tym samym tytułem i adresem, więc okno czytane jest też co 10 s, a wielkie co 30: odczyt zajmuje czas programowi, który gra
+WZNAWIA, WRACA = {"sam", "blad", "bezruch"}, {"zawisl", "doszedl"}     # po takim końcu próby poprawka Astry puszcza następną, a powrót do wersji sprzed zepsutej poprawki także po drugich
+OSTATNI_S = 12.0                  # tyle po końcu próby Astra może jeszcze poprosić o jej ostatnie klatki
+ASTRY_ZWYKLE = {*"abcdefghijklmnopqrstuvwxyz0123456789", "left", "right", "up", "down", "space", "shift"}    # klawisze gry: te Astra może dodać, a inne tylko wtedy, gdy były w wersji Opusa
+POD_KLIKIEM = 240, 100            # taki kawałek obrazu wokół kliku czyta się w programie z poprawką Astry
+NAPIS_BLISKO = 34                 # napis tak blisko kliku w pionie to napis na tym, co się klika
 
 
 PLIKI_PROGRAMU = "refleks_kod.py", "refleks_strojenie.py", "refleks_wzrok.py", "refleks_czas.py", "refleks_wyniki.py", "refleks_slad.py"
@@ -270,9 +286,11 @@ class Przebieg:
         self.zdjecia: list[tuple] = []
         self.ostatnie: collections.deque = collections.deque(maxlen=NAJWIECEJ_NA_S)
         self.blokowane = ""                                                  # czemu klawisze teraz nie idą
-        self.guzik: dict[int, str] = {}                                      # co nacisnęłyby teraz spacja i Return, gdy to coś groźnego
+        self.guzik: dict[int, str] = {}                                      # co nacisnęłyby teraz spacja i Return
         self.sprawdzone = False                                              # przed startem: na czym stoi klawiatura i czyja to strona
         self.zmian, self.obejrzane = 0, -1                                   # ile razy klawiatura mogła przejść gdzie indziej (własny Tab, klik w przycisk) i po której z tych zmian już wiadomo, gdzie jest
+        self.zgoda_od = time.time()                                          # zegar ścienny, bo perf_counter stoi, gdy Mac śpi: zgoda z wieczora działałaby rano po otwarciu klapy
+        self.odebrane: collections.deque = collections.deque(maxlen=20000)   # kiedy przyszły ostatnie zdarzenia, według nadzoru, a nie według programu
         self.zgoda = bool(d.get("wolno"))                                    # na jedną rzecz: potem trzeba zapytać znowu
         self.wolal_o, self.powod = -WOLA_CO_S, None                          # kiedy ostatnio wołał model i co czeka, bo woła za często
         self.kolumn, *self.kafel = kafel(d["W"], d["H"])
@@ -293,6 +311,15 @@ class Przebieg:
         self.stan = d.get("stan") or "{}"                                    # zmienna stan programu, ostatnia znana
         self.pokazane = 0.0                                                  # do tej chwili model już widział notatki
         self.klucz_oka, self.nauczone = "", None                             # czego szuka szybkie oko i ostatnia sieć, która się tego nauczyła
+        self.oczy: collections.deque = collections.deque(maxlen=round(OCZU_S / FILM_CO_S))    # (kiedy, klatka) dla Astry
+        self.wolno_od: float | None = None                                   # od kiedy to okno wolno pokazywać Astrze; None: nie wolno albo jeszcze nie wiadomo
+        self.czemu_nie, self.to_okno, self.odrzucone = "jeszcze nie wiadomo", None, None       # sprawdzony (tytuł, adres) i ten, którego pokazać nie wolno
+        self.czytane_o, self.czytanie_s, self.pierwsza_strefa = -1e9, 0.0, ""
+        self.do_sprawdzenia = "{}", ""       # stan i pole pod klawiaturą z chwili, gdy strażnik zaczynał ostatnie sprawdzenie okna
+        self.z_drzewa = False          # adres strony trzeba brać z drzewa okna, bo pod punktem nikt nie odpowiada
+        self.tytul, self.zmian_tytulu = None, 0        # tytuł przy ostatniej klatce i ile razy się zmienił
+        self.niepewne: set[tuple] = set()      # okna (tytuł, adres), które mignęły, a strażnik ich jeszcze nie obejrzał: póki tu są, stan też nie idzie
+        self.zaslonil = False         # strażnik choć raz zamknął obraz: stan mógł wziąć coś z tamtej chwili, więc do końca gry nie idzie do Astry
 
     def t(self) -> float:
         return time.perf_counter() - self.start
@@ -354,6 +381,11 @@ class Nadzor:
         self.zrozumiane, self.mysli = queue.SimpleQueue(), 0       # gotowe odpowiedzi dla programu i ile pytań jest w toku
         self.odczyt: tuple | None = None                           # ostatnio przeczytane okno: (kiedy, elementy, tekst, adres)
         self.pewnie: dict = {}                                     # miejsce w oknie i od kiedy okno naprawdę milczy o tym, co w nim jest
+        self.obraz_dla_astry, self.o_pasek = threading.Event(), collections.deque()    # prośby o klatki dla Astry
+        self.napisy_pod: dict = {}                                 # miejsce w oknie -> (napisy wokół, od kiedy to wiadomo, jak wtedy wyglądało)
+        self.czytane_pod: set = set()
+        self.poprzednie: dict | None = None                        # dane programu, który jeszcze gra, póki nie wiadomo, czy następny ruszy
+        self.po_koncu: tuple | None = None                         # (przebieg, kiedy się skończył, czemu)
         self.zr = tlo.zrodlo_nowe(1)
         tlo.zrodlo_bez_blokady(self.zr, 0.0)      # bez tego system na ćwierć sekundy przestaje słuchać prawdziwej myszy i klawiatury
 
@@ -365,7 +397,7 @@ class Nadzor:
 
     def petla(self):
         self._zapas()
-        for f in (self._nadzoruj, self._patrz_na_program, self._pytaj_o_cele):
+        for f in (self._nadzoruj, self._patrz_na_program, self._pytaj_o_cele, self._pilnuj_obrazu):
             threading.Thread(target=f, daemon=True).start()
         while not self.koniec and not (self.p is None and time.perf_counter() - self.ruszal > BEZCZYNNY_S):   # Sowa postawi nowego, gdy będzie trzeba
             wejscia = [0, self.budzik_r, *(p.prosby for p in (self.zapas, self.program, self.nowy and self.nowy[0]) if p), *([self.oko.proces.stdout.fileno()] if self.oko else [])]
@@ -412,14 +444,23 @@ class Nadzor:
             if d["t"] == "start":
                 self.start(d)
             elif d["t"] == "stop":
+                if d.get("nr") is not None and (not self.p or self.p.d.get("nr") != d["nr"]):
+                    continue                         # dotyczył poprawki, której już nikt nie chciał, a gra coś innego
                 if self.p:
                     self.zakoncz("zatrzymany", "stop")
                 else:
                     self.pusc_wszystko()
+                self.po_koncu = None
+            elif d["t"] == "nie patrz":
+                if self.p and self.p.d.get("nr") == d.get("nr"):
+                    self.p.d["astra"] = None         # Astra już nie patrzy: nikt nie czyta dla niej okna
             elif d["t"] == "limit" and self.p:
                 self.p.limit = self.p.t() + float(d["limit_s"])
             elif d["t"] == "raport" and self.p:
                 self.powiedz(t="raport", powod=d.get("powod", ""), **self.raport(podglad=bool(d.get("podglad"))))
+            elif d["t"] == "pasek":
+                self.o_pasek.append(d)
+                self.obraz_dla_astry.set()
             elif d["t"] == "rozstrzygnij" and self.p:
                 self._rozstrzygnij(d["co"])
             elif d["t"] == "odpowiedz":
@@ -438,14 +479,32 @@ class Nadzor:
     def start(self, d: dict):
         """Nowy przebieg albo podmiana programu w trakcie, gdy patrzy na to samo miejsce."""
         self.ruszal = time.perf_counter()
+        if (po := d.get("po")) is not None:      # poprawka Astry należy do jednej gry: po „stop” i po zmianie Opusa ma nie ruszyć nic. Tu widać to na pewno, bo wiadomości przychodzą po kolei
+            byl = self.p or self.po_koncu and self.po_koncu[0]
+            if not byl or byl.d.get("nr") != po:
+                self.powiedz(t="nie ruszyl", nr=d.get("nr"), blad="ta gra już się skończyła albo zmieniła")
+                return
+            if self.p is None and (self.po_koncu[2] not in WZNAWIA | (WRACA if d.get("wraca") else set()) or not d.get("wraca") and not WSTAJE.search(byl.d["program"])):
+                self.powiedz(t="nie ruszyl", nr=d.get("nr"), blad="ta gra skończyła się na dobre")      # użytkownik przejął klawiaturę, minął czas albo program robił coś raz: drugi raz zrobiłby to samo
+                return
+            if self.p is None:                   # próba się skończyła: następna zaczyna od miejsca, w którym stanęła
+                d |= {"stan": byl.stan, "nastawy": d.get("nastawy") or byl.nastawy, "sieci": (d.get("sieci") or {}) | ({byl.nauczone["klucz"]: byl.nauczone["plik"]} if byl.nauczone else {})}
         opis = tuple(d["oko"])
         podmiana = self.p is not None and self.oko is not None and self.oko.opis == (opis, d["W"], d["H"])
         if not podmiana:
             if self.p:
                 self.zakoncz("zastąpiony nowym", "stop")
+            byl = self.p or self.po_koncu and self.po_koncu[0]
             self.p = Przebieg(d)
+            if d.get("stan") and byl:
+                self.p.zaslonil, self.p.niepewne = byl.zaslonil, set(byl.niepewne)
+            if po is not None:
+                self.p.zdarzenia = byl.zdarzenia     # licznik jest jeden na całą grę
             self.nazwy.clear()
             self.pewnie.clear()
+            self.napisy_pod.clear()
+            self.poprzednie = self.po_koncu = None
+            self.obraz_dla_astry.set()
             self.odczyt = None
             self.do_konca = None
             self.spojrz.set()
@@ -457,7 +516,14 @@ class Nadzor:
                 with contextlib.suppress(tlo.BrakOkna):
                     tlo.przygotuj(d["pid"], d["wid"])      # program w tle ma uważać to okno za czynne: inaczej połknąłby pierwszy klik
         else:
-            self.p.d, self.p.limit, self.p.podmiana, self.p.wolal, self.p.zgoda = d, self.p.t() + float(d["limit_s"]), self.p.t(), False, bool(d.get("wolno"))
+            if self.program is not None and self.poprzednie is None:
+                self.poprzednie = self.p.d
+            if not d.get("limit_zostaje"):        # poprawka Astry nie przedłuża gry, o którą prosił Opus
+                self.p.limit, self.p.wolal = self.p.t() + float(d["limit_s"]), False
+            elif self.p.nauczone:
+                d["sieci"] = (d.get("sieci") or {}) | {self.p.nauczone["klucz"]: self.p.nauczone["plik"]}
+            self.p.d, self.p.podmiana, self.p.zgoda = d, self.p.t(), bool(d.get("wolno")) and self._astra() is None      # wersja Astry gra jeszcze chwilę, a zgoda jest na program Opusa
+            self.p.zgoda_od = time.time()
             d["nastawy"] = d.get("nastawy") or self.p.nastawy
             self.p.padl, self.p.proby, self.p.nastawy = 0, [], d["nastawy"]
         if "rozpoznaj" not in d["program"]:
@@ -476,6 +542,7 @@ class Nadzor:
 
     def _nowe_oko(self, opis, W, H):
         self.pytania.clear()
+        self.czytane_pod.clear()
         try:
             self.oko = Oko(self.katalog, opis, W, H, [*(w for _, w in self.sygnaly), self.bystre.sygnal])
         except OSError as b:
@@ -523,7 +590,9 @@ class Nadzor:
                         self._daj_stan()
                 elif co == "ruszyl":
                     podmieniony = self.program
-                    self.program, self.nowy, self.p.gral = p, None, True
+                    if self.poprzednie is not None and self._astra() is not None:
+                        self.p.zgoda, self.p.zgoda_od = bool(self.p.d.get("wolno")), time.time()
+                    self.program, self.nowy, self.p.gral, self.poprzednie = p, None, True, None
                     if podmieniony:
                         self.pusc_wszystko()
                         podmieniony.zabij()
@@ -533,7 +602,9 @@ class Nadzor:
                 elif co == "koniec":                         # nie dał się nawet uruchomić
                     p.zabij()
                     self.nowy = None
-                    if self.program:                         # stary gra dalej
+                    if self.program:                         # stary gra dalej, więc i zakazy, i treść do puszczenia od nowa mają być jego
+                        if self.poprzednie is not None:
+                            self.p.d, self.poprzednie = self.poprzednie | {"nr": self.p.d.get("nr")}, None
                         self.powiedz(t="nie ruszyl", nr=self.p.d.get("nr"), blad=reszta[0])
                     else:
                         self.zakoncz(*reszta)
@@ -564,7 +635,7 @@ class Nadzor:
         """Program padł w trakcie gry: rusza jeszcze raz od pierwszej linii, a model dostaje błąd i film, gdy gra już trwa. Póki model poprawia, coś dalej gra.
         Tylko taki, który był na to pisany: ma stan albo gra próbami. Zwykły wpisałby drugi raz ten sam tekst albo włożył do koszyka drugą rzecz."""
         p = self.p
-        if not self.ZAWSZE_WSTAJE and not WSTAJE.search(p.d["program"]):
+        if p.d.get("sama_wraca") or not self.ZAWSZE_WSTAJE and not WSTAJE.search(p.d["program"]):      # zepsuta poprawka Astry: Owlhands wraca do wersji sprzed niej
             return False
         if p.t() - p.podmiana < OD_NOWA_PO_S or p.padl >= OD_NOWA_RAZY or p.t() > p.limit - 1:
             return False
@@ -673,7 +744,9 @@ class Nadzor:
                 self._rusz_nowy()
             elif d["t"] == "napisy":
                 kto, numer = self.pytania.pop(d["nr"], (None, 0))
-                if kto is not None and not self._oddaj(kto, numer, d["napisy"]):
+                if kto == "pod klikiem":
+                    self._przeczytane_pod(numer, d["napisy"])
+                elif kto is not None and not self._oddaj(kto, numer, d["napisy"]):
                     return
             elif d["t"] == "koniec":
                 o.zgas()
@@ -745,7 +818,18 @@ class Nadzor:
             return 56
         if n not in rece.KLAWISZE:
             raise Zle(f"nie znam klawisza „{k}”. Są: litery, cyfry, left, right, up, down, space, return, escape, tab, shift")
+        if (a := self._astra()) is not None and n not in ASTRY_ZWYKLE and n not in {self._nazwa(x) for x in a["klawisze"]}:
+            raise Zle(f"poprawka Astry chciała nacisnąć „{k}”, a takiego klawisza nie wolno jej dodać")
         return rece.KLAWISZE[n]
+
+    def _astra(self) -> dict | None:
+        """Zakazy programu, który teraz gra; None, gdy pisał go sam Opus. Przy podmianie przez chwilę gra jeszcze stary, więc liczą się jego, a nie tego, który dopiero wstaje."""
+        return (self.poprzednie or self.p.d).get("astra_pisze")
+
+    def _astrze_nie_wolno(self, prosba: str, co: str):
+        """Treść programu da się napisać okrężnie, więc zakaz działa dopiero tutaj, na prawdziwej prośbie."""
+        if (a := self._astra()) is not None and prosba not in a.get("wolno", ()):
+            raise Zle(f"poprawka Astry chciała {co}, a tego jej nie wolno")
 
     def _klawisz(self, kod: int, wcisniety: bool):
         pid = self.dol.get(kod) or self.p.d["pid"]
@@ -764,13 +848,15 @@ class Nadzor:
 
     def _sprawdz_guzik(self, kod: int, k: str):
         """Spacja i Return naciskają to, na czym stoi klawiatura. Zakupu, wysłania i kasowania refleks tak nie zrobi, tak samo jak klikiem."""
-        if nazwa := self.p.guzik.get(kod):
+        if (nazwa := self.p.guzik.get(kod)) and self._zakazany(nazwa):        # dopiero teraz, a nie przy spojrzeniu: w międzyczasie mógł wejść program z poprawką Astry
             self._za_zgoda(nazwa, f"klawisz „{k}” nacisnąłby teraz „{nazwa}”, a tego refleks sam nie robi. Jeśli to potrzebne, zrób to sama zwykłą akcją")
 
     def _za_zgoda(self, nazwa: str, odmowa: str):
         """Zakup, wysłanie i kasowanie: tylko gdy użytkownik zgodził się na to przed startem, i tylko raz."""
         if not self.p.zgoda:
             raise Zle(odmowa)
+        if not 0 <= time.time() - self.p.zgoda_od <= ZGODA_S:
+            raise Zle(f"zgoda na „{nazwa}” była na {ZGODA_S // 60} minut i minęła. Jeśli to nadal potrzebne, zapytaj użytkownika jeszcze raz")
         self.p.zgoda = False
         self._zanotuj(0, 0, f"za zgodą użytkownika nacisnął „{nazwa}”")
 
@@ -838,14 +924,42 @@ class Nadzor:
         """Czy wiadomo, co jest pod klikiem. O to samo nie pyta drugi raz, dopóki przycisk wygląda tak samo: „Dalej” potrafi w tym samym miejscu zmienić się w „Kup teraz”."""
         c, teraz = self.cel(x, y), time.perf_counter()
         klucz, tu = self._miejsce(c), (round(x - self.p.d["obszar"][0]), round(y - self.p.d["obszar"][1]))
+        napis = self._astra() is None or self._napis_znany(klucz, tu)      # najpierw to, bo oba pytania mają iść naraz
         (rola, _), od, wtedy = self.nazwy.get(klucz) or (("", ""), -1e9, None)
         zywe = rola in GUZIKI | POLA
         if teraz - od < SWIEZE_S or not zywe and teraz - od < BEZ_NAZWY_S or zywe and teraz - od < NAZWA_S and not (cv2.absdiff(self.oko.okolica(*tu), wtedy) > 24).any():
-            return True
+            return napis
         if klucz not in self.spytane:
             self.spytane.add(klucz)
             self.do_spytania.put((klucz, c[0], c[1], *c[3], self.oko.okolica(*tu)))
         return False
+
+    def _napis_znany(self, klucz: tuple, tu: tuple) -> bool:
+        """Czy wiadomo, co jest napisane pod klikiem na samym obrazie. Przycisk narysowany w grze nie ma nazwy w systemie, a „Kup” może być na nim tak samo."""
+        teraz, (_, od, wtedy) = time.perf_counter(), self.napisy_pod.get(klucz) or ("", -1e9, None)
+        if teraz - od < SWIEZE_S or teraz - od < BEZ_NAZWY_S and not (cv2.absdiff(self.oko.okolica(*tu), wtedy) > 24).any():
+            return True
+        if klucz not in self.czytane_pod and len(self.czytane_pod) < PYTAN:
+            self.czytane_pod.add(klucz)
+            n, (szer, wys) = next(self.nr), POD_KLIKIEM
+            x, y = max(0, min(tu[0] - szer // 2, self.oko.W - szer)), max(0, min(tu[1] - wys // 2, self.oko.H - wys))
+            self.pytania[n] = "pod klikiem", (klucz, tu, self.oko.okolica(*tu))
+            self.oko.proces.stdin.write(f"czytaj {n} {x} {y} {min(szer, self.oko.W)} {min(wys, self.oko.H)}\n".encode())
+            self.oko.proces.stdin.flush()
+        return False
+
+    def _przeczytane_pod(self, dane: tuple, napisy: list):
+        klucz, (x, y), wyglad = dane
+        self.czytane_pod.discard(klucz)
+        blisko = [str(t) for t, x0, y0, x1, y1, *_ in napisy if x0 - POD_KLIKIEM[0] / 2 <= x <= x1 + POD_KLIKIEM[0] / 2 and y0 - NAPIS_BLISKO <= y <= y1 + NAPIS_BLISKO]     # w poziomie wszystko, co przeczytane: przycisk bywa szeroki
+        self.napisy_pod[klucz] = blisko, time.perf_counter(), wyglad
+
+    def _narysowane(self, miejsce: tuple) -> str:
+        """Groźny napis z obrazu w miejscu kliku. Sprawdza też całość: „Kup” i „teraz” bywają w dwóch wierszach."""
+        if self._astra() is None:
+            return ""
+        t = (self.napisy_pod.get(miejsce) or ([],))[0]
+        return next((n for n in [*t, " ".join(t)] if self._zakazany(n)), "")
 
     def _pytaj_o_cele(self):
         """Osobny wątek: zajęte okno każe czekać na odpowiedź pół sekundy, a „stop” i inne ruchy nie mogą."""
@@ -865,7 +979,9 @@ class Nadzor:
     def _sprawdz_cel(self, c: tuple):
         """Zakup, wysłanie i kasowanie robi się zwykłą akcją, z pytaniem do użytkownika."""
         (rola, nazwa), _, _ = self.nazwy[self._miejsce(c)]
-        if self._groznie(nazwa):
+        zly = nazwa if self._zakazany(nazwa) else self._narysowane(self._miejsce(c))
+        if zly:
+            nazwa = zly
             self._za_zgoda(nazwa, f"klik trafiłby w „{nazwa}”, a tego refleks sam nie naciska. Jeśli to potrzebne, kliknij to sama zwykłą akcją")
         if rola in GUZIKI | POLA:
             self._nie_wiadomo()
@@ -873,7 +989,7 @@ class Nadzor:
     def _sprawdz_upuszczenie(self, x: float, y: float, skad: tuple | None = None):
         """Przeciągnięcie ma dwa cele: rzecz upuszczona na koszu znika tak samo jak po kliku w „Usuń”. Puszczenie tam, gdzie przycisk został wciśnięty, sprawdził już sam klik."""
         miejsce = self._miejsce(self.cel(x, y))
-        if miejsce != self._miejsce(skad or self.mysz_skad) and self._groznie(nazwa := (self.nazwy.get(miejsce) or (("", ""),))[0][1]):
+        if miejsce != self._miejsce(skad or self.mysz_skad) and (self._zakazany(nazwa := (self.nazwy.get(miejsce) or (("", ""),))[0][1]) or (nazwa := self._narysowane(miejsce))):
             self._za_zgoda(nazwa, f"rzecz spadłaby na „{nazwa}”, a tego refleks sam nie robi. Jeśli to potrzebne, przeciągnij ją sama zwykłą akcją")
 
     def _upusc(self, ten: int, x: float, y: float, do: float):
@@ -890,6 +1006,10 @@ class Nadzor:
         if self.mysz_dol[0][2] != self._na_ekranie(x, y):   # program ruszył w tym czasie myszą
             self._ciagnij(x, y)
         self._podnies(tylko=ten, tutaj=True)
+
+    def _zakazany(self, nazwa: str) -> bool:
+        """Jedno miejsce na to pytanie: klik, upuszczenie i klawisz mają odmawiać tak samo. Program z poprawką Astry nie rusza też niczego z ceną."""
+        return self._groznie(nazwa) or self._astra() is not None and refleks_zmiany.kosztuje(nazwa)
 
     def _groznie(self, nazwa: str) -> bool:
         return bool(nazwa) and ryzyko.grozny_cel(nazwa, self.p.d.get("slowa", ""))
@@ -1003,6 +1123,7 @@ class Nadzor:
 
     def _pisz(self, nr, kiedy, tekst: str):
         """Znak po znaku, w planie: długi tekst nie zatrzymuje ani „stop”, ani reszty nadzoru."""
+        self._astrze_nie_wolno("pisz", "wpisać tekst")
         if set(tekst) & set("\n\r\t"):
             raise Zle("pisz() nie naciska Return ani Tab, bo to mogłoby coś wysłać")
         if len(tekst) > ZNAKOW:
@@ -1169,8 +1290,11 @@ class Nadzor:
         if pewnosc < PEWNE_ZDARZENIE and sum("obraz" in q for q in p.zdarzenia) < NIEPEWNYCH and self.oko and (k := self.oko.klatka(nr) or self.oko.klatka()):
             z["obraz"] = self._wycinek(k[2], None if None in (x0, y0, x1, y1) else [x0 - p.d["obszar"][0], y0 - p.d["obszar"][1], x1 - p.d["obszar"][0], y1 - p.d["obszar"][1]])
         p.zdarzenia.append(z)
-        if len(p.zdarzenia) > 20000:
-            raise Zle("program zgłosił ponad 20 tysięcy zdarzeń: liczy pewnie to samo w każdej klatce")
+        p.odebrane.append(p.t())
+        if len(p.zdarzenia) > 500_000:
+            raise Zle("program zgłosił pół miliona zdarzeń, więcej nie zmieszczę. Puść go od nowa")
+        if len(p.odebrane) == p.odebrane.maxlen and p.odebrane[-1] - p.odebrane[0] < 1800:   # w kilka godzin uczciwie nazbiera się więcej
+            raise Zle("program zgłosił 20 tysięcy zdarzeń w niecałe pół godziny: liczy pewnie to samo w każdej klatce")
 
     @staticmethod
     def _wycinek(o: np.ndarray, r) -> np.ndarray:
@@ -1261,6 +1385,7 @@ class Nadzor:
 
     def _zglos(self, nr, kiedy, opis: str):
         """Błąd w tym, co jest testowane. Film potrzebuje jeszcze chwili po nim, więc raport powstaje z opóźnieniem."""
+        self._astrze_nie_wolno("zglos", "zgłosić błąd")
         p, t = self.p, self.p.t()
         self._zanotuj(0, 0, f"zgłasza błąd: {opis}")
         if t - p.zglosil_o < ZGLOSZENIE_CO_S or p.zgloszen >= ZGLOSZEN:
@@ -1331,11 +1456,14 @@ class Nadzor:
         self.pusc_wszystko()
         self._raporty(wszystkie=True)
         r = self.raport() | {"przebieg": self.p.pierwszy, "raportow": self.p.raportow}
+        if self.p.d.get("astra") is not None:       # Astra może puścić następną próbę od miejsca, w którym skończyła się ta
+            self.po_koncu = self.p, time.perf_counter(), rodzaj
         for x in (self.program, self.nowy and self.nowy[0]):
             if x:
                 x.zabij()
-        self.program = self.nowy = self.p = None
+        self.program = self.nowy = self.p = self.poprzednie = None
         self.pytania.clear()
+        self.czytane_pod.clear()
         self.czas_oka = self.ruszal = time.perf_counter()
         self.powiedz(t="koniec", powod=powod, rodzaj=rodzaj, **r)
         self._zapas()
@@ -1376,7 +1504,6 @@ class Nadzor:
 
     def _sklej(self) -> str:
         """Zdjęcia, o które prosił program, i ostatnie sekundy: im bliżej końca, tym gęściej. Podpis: czas i ruchy od poprzedniej klatki."""
-        from PIL import Image, ImageDraw, ImageFont
         p, klatki = self.p, list(self.p.film)
         with contextlib.suppress(Exception):
             if self.oko and self.oko.patrzy and (k := self.oko.klatka()):
@@ -1385,16 +1512,22 @@ class Nadzor:
             return ""
         wybrane = [(*k, "") for k in ostatnie(klatki)]
         zdjecia = wybierz(p.zdjecia, lambda z: z[2], ZDJEC)
-        kafle, kolumn, (szer, wys) = [*zdjecia, *wybrane], p.kolumn, p.kafel
+        return self._kafle(p, [*zdjecia, *wybrane], p.kolumn, len(zdjecia))
+
+    @staticmethod
+    def _kafle(p: Przebieg, kafle: list, kolumn: int, zdjec: int = 0, poprzednia: float | None = None) -> str:
+        """Klatki obok siebie, w JPEG-u. zdjec: tyle pierwszych ma własny opis, a reszta dostaje ruchy od poprzedniej klatki. poprzednia: od kiedy liczyć je dla pierwszej."""
+        from PIL import Image, ImageDraw, ImageFont
+        szer, wys = p.kafel
         pismo = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 13)
         wierszy = -(-len(kafle) // kolumn)
         plotno = Image.new("RGB", (kolumn * (szer + 6) - 6, wierszy * (wys + 24)), (24, 24, 24))
-        r, poprzednia = ImageDraw.Draw(plotno), None
+        r, wszystkie = ImageDraw.Draw(plotno), list(p.ruchy)
         for i, (t, o, opis) in enumerate(kafle):
             x, y = i % kolumn * (szer + 6), i // kolumn * (wys + 24)
             plotno.paste(Image.fromarray(cv2.cvtColor(o, cv2.COLOR_BGR2RGB)), (x, y + 18))
-            if i >= len(zdjecia):
-                ruchy = [m for m in p.ruchy if (poprzednia if poprzednia is not None else t - 0.4) < m[0] <= t]
+            if i >= zdjec:
+                ruchy = [m for m in wszystkie if (poprzednia if poprzednia is not None else t - 0.4) < m[0] <= t]
                 opis, poprzednia = " ".join(m[1].split(",")[0] if "," in m[1] else m[1] for m in ruchy[-5:]), t
                 for _, _, miejsce in ruchy:
                     if miejsce:
@@ -1403,7 +1536,7 @@ class Nadzor:
             napis = f"{t:.2f} s  {opis}"
             while napis and r.textlength(napis, font=pismo) > szer - 4:
                 napis = napis[:-1]
-            r.text((x + 2, y + 1), napis, fill=(255, 235, 120) if i < len(zdjecia) else "white", font=pismo)
+            r.text((x + 2, y + 1), napis, fill=(255, 235, 120) if i < zdjec else "white", font=pismo)
         b = io.BytesIO()
         plotno.save(b, "JPEG", quality=72)
         return base64.b64encode(b.getvalue()).decode()
@@ -1433,6 +1566,15 @@ class Nadzor:
                     if self.bystre.co:
                         self._zaznacz(maly, p.kafel[0] / p.d["W"], nr=kl[0])
                     p.film.append((teraz - p.start, maly))
+                    if p.d.get("astra") is not None:
+                        p.oczy.append((teraz, maly))
+                        if p.d["wid"] and (tytul := tlo.tytul_okna(p.d["wid"])) is not None and (tytul := self._bez_liczb(tytul)) != p.tytul:
+                            p.tytul, p.zmian_tytulu = tytul, p.zmian_tytulu + 1          # także zanim strażnik pierwszy raz pozwolił i w trakcie jego czytania
+                            if p.to_okno is None or tytul != p.to_okno[0]:
+                                p.niepewne.add((tytul, None))
+                        if p.wolno_od is not None and p.d["wid"] and p.tytul not in (None, p.to_okno[0]):
+                            p.wolno_od = None          # inna karta: strażnik obejrzy ją, zanim cokolwiek z niej pójdzie
+                            self.obraz_dla_astry.set()
                     if k and p.nie_poznal(kl[2], bool(self.dol or self.mysz_dol)):
                         self.wola = True
                         os.write(self.budzik_w, b"x")
@@ -1494,7 +1636,7 @@ class Nadzor:
                 if f and f["rola"] or time.perf_counter() - od < CISZA_S:
                     p.blokowane = "" if not f or f["rola"] not in POLA else "z hasłem" if f["haslo"] else f"„{f['nazwa'][:40]}”" if f["nazwa"] else "na stronie" if f["www"] else "tego programu"
                     pod = f["nazwa"] if f and f["rola"] in GUZIKI else ""
-                    p.guzik = {k: n for k, n in ((SPACJA, pod), (RETURN, pod or (tlo.domyslny_przycisk(p.d["pid"], p.d["wid"]) if p.d["wid"] else ""))) if self._groznie(n)}
+                    p.guzik = {k: n for k, n in ((SPACJA, pod), (RETURN, pod or (tlo.domyslny_przycisk(p.d["pid"], p.d["wid"]) if p.d["wid"] else ""))) if n}
                     p.obejrzane = zmian
                 else:
                     self.spojrz.set()        # zajęte: pytamy od razu znowu, bo czekają na to klawisze
@@ -1512,9 +1654,128 @@ class Nadzor:
             if not przed and p.sprawdzone:
                 os.write(self.budzik_w, b"x")
 
+    # ---- co wolno pokazać Astrze ----
     @staticmethod
-    def _serwer(d: dict) -> str:
+    def _bez_liczb(tytul: str) -> str:
+        return LICZBY.sub("#", norm(tytul))         # „(3) Gra, wynik 120” i „(4) Gra, wynik 130” to ta sama karta
+
+    def _pilnuj_obrazu(self):
+        """Osobny wątek: czy okno wolno pokazać komuś poza tym Makiem. Obraz idzie tylko z chwil, w których na pewno było w nim to, co zostało sprawdzone."""
+        p = None
+        while True:
+            self.obraz_dla_astry.wait(OBRAZ_CO_S if p is not None and p.d.get("astra") is not None else None)      # bez Astry nic się tu nie dzieje
+            self.obraz_dla_astry.clear()
+            p, po = self.p, self.po_koncu
+            p = p or (po[0] if po and time.perf_counter() - po[1] < OSTATNI_S else None)
+            do = 0.0
+            if p is not None and p.d.get("astra") is not None:
+                try:
+                    do = self._sprawdz_okno(p)
+                except Exception as b:  # noqa: BLE001  (w razie wątpliwości obraz nie idzie)
+                    self._zaslon(p, f"nie wiadomo, co jest w oknie ({type(b).__name__})")
+            while self.o_pasek:
+                d = self.o_pasek.popleft()
+                try:
+                    w = self._pasek(p, do, d) if p is not None and p.d.get("astra") is not None else {"brak": "nic nie gra"}
+                except Exception as b:  # noqa: BLE001
+                    w = {"brak": f"{type(b).__name__}: {b}"[:200]}
+                self.powiedz(t="pasek", id=d.get("id"), **w)
+
+    @staticmethod
+    def _zaslon(p: Przebieg, czemu: str, odrzucone=None):
+        p.wolno_od, p.to_okno, p.czemu_nie, p.odrzucone, p.zaslonil = None, None, czemu, odrzucone, True
+
+    def _sprawdz_okno(self, p: Przebieg) -> float:
+        """Ustala p.wolno_od i oddaje chwilę, do której klatki na pewno pokazują to samo okno."""
+        d = p.d
+        if not d["wid"]:
+            p.wolno_od, p.czemu_nie = None, "refleks patrzy na kilka okien naraz"
+            return 0.0
+        if p.blokowane == "z hasłem":
+            self._zaslon(p, "pole na hasło")
+            return 0.0
+        do, zmian = time.perf_counter(), p.zmian_tytulu
+        p.do_sprawdzenia = p.stan, p.blokowane       # tylko to pójdzie do Astry: to, co program zapisał już po sprawdzeniu, mogło przyjść z innego okna
+        tytul, adres = self._co_w_oknie(d)
+        jest = self._bez_liczb(tytul), adres
+        znane = jest == p.to_okno and p.wolno_od is not None
+        if znane and do - p.czytane_o < min(max(CZYTA_ZAWSZE_S, p.czytanie_s / CZESC_CZASU), NAJRZADZIEJ_S):
+            return do
+        if not znane:
+            p.wolno_od = None
+            p.niepewne.add(jest)
+        if jest == p.odrzucone and do - p.czytane_o < CZYTA_ZNOWU_S or do - p.czytane_o < CZYTA_CO_S:
+            return 0.0
+        p.czytane_o = do
+        slad: dict = {}
+        elementy, _ = tlo.przeczytaj(d["pid"], d["wid"], CZYTA_OKNO_S, slad=slad)
+        p.czytanie_s = time.perf_counter() - do
+        if not adres and any(slad.get("adresy", [])):
+            p.z_drzewa = True
+            jest = jest[0], (adres := self._co_w_oknie(d)[1])
+        caly = p.czytanie_s < CZYTA_OKNO_S * 0.95 and bool(elementy) and not slad.get("uciete")
+        okno = tlo.okno_ax(d["pid"], d["wid"])
+        tytuly = f"{tytul} | {str(tlo._atrybut(okno, 'AXTitle') or '') if okno is not None else ''}"      # Chrome dopisuje „(Incognito)” tylko w drugim
+        tajne = bool(slad.get("haslo")) or any(map(tajemnice.pole_tajne, slad.get("pola", []))) or any(e["haslo"] or e["rola"] in POLA and (tajemnice.pole_tajne(e["nazwa"]) or tajemnice.pole_tajne(e["podpowiedz"])) for e in elementy)      # numer karty, CVV, kod z SMS-a
+        if (not adres or slad.get("gluche")) and (d["astra"].get("przegladarka") or p.serwer or d.get("strona") or any(e.get("www") for e in elementy) or prywatne.PRZEGLADARKI.match(d.get("kto", "").strip())):
+            caly = False                                     # strona, która nie powiedziała, czym jest
+        strefy = {prywatne.strefa(d.get("kto", ""), a, gospodarz(a), tytuly, tajne, [e["nazwa"] for e in elementy], d["astra"].get("pomijane") or []) if not prywatne.platnosc(a, tytuly) else prywatne.NIE
+                  for a in {adres, *(a for a in slad.get("adresy", []) if a and a != "about:blank")}}      # ramka w środku strony też: okienko PayPala w grze
+        strefa = next(s for s in (prywatne.NIE, prywatne.FAKT, prywatne.TAK) if s in strefy)
+        p.pierwsza_strefa = p.pierwsza_strefa or strefa      # rozmowy i terminal: tylko gdy refleks od początku pracuje właśnie w nich
+        if not (caly and (strefa == prywatne.TAK or strefa == prywatne.FAKT == p.pierwsza_strefa)):
+            self._zaslon(p, "okno prywatne" if caly else "okna nie dało się przeczytać do końca", jest)
+        elif (teraz := (self._bez_liczb((w := self._co_w_oknie(d))[0]), w[1])) != jest or p.zmian_tytulu != zmian and (zmian or p.zmian_tytulu > 1 or p.tytul != jest[0]):
+            p.wolno_od, p.czemu_nie = None, "okno zmieniło się w trakcie czytania"      # coś mignęło: zaraz przeczyta jeszcze raz
+            p.niepewne.add(teraz)
+        else:
+            p.to_okno, p.wolno_od, p.odrzucone, p.czemu_nie = jest, p.wolno_od or do, None, ""
+            p.niepewne -= {jest, (jest[0], None), (jest[0], "")}
+            return do if znane else 0.0
+        return 0.0
+
+    def _co_w_oknie(self, d: dict) -> tuple[str, str]:
+        """(tytuł, cały adres strony) teraz."""
+        t = tlo.tytul_okna(d["wid"])
+        if t is None:
+            okno = tlo.okno_ax(d["pid"], d["wid"])
+            if okno is None:
+                raise tlo.BrakOkna("okno nie mówi, jak się nazywa")
+            t = str(tlo._atrybut(okno, "AXTitle") or "")
+        return t, self._adres(d) or self._z_drzewa(d)
+
+    def _z_drzewa(self, d: dict) -> str:
+        """Adres, gdy pod środkiem obszaru nikt nie odpowiada, a pełny odczyt pokazał, że w oknie jest strona."""
+        okno = tlo.okno_ax(d["pid"], d["wid"]) if self.p and self.p.z_drzewa else None
+        return tlo.adres_z_drzewa(okno) if okno is not None else ""
+
+    def _pasek(self, p: Przebieg, do: float, d: dict) -> dict:
+        """Klatki z ostatniej chwili i liczby dla Astry. Klatki tylko z tego, co strażnik potwierdził: od p.wolno_od do tuż przed ostatnim sprawdzeniem."""
+        od = p.wolno_od
+        if od is None or not do:
+            return {"brak": p.czemu_nie or "jeszcze nie wiadomo"}
+        ile_s = min(max(float(d.get("ile_s") or 1.5), 0.5), OCZU_S)
+        koniec = max((t for t, _ in list(p.oczy) if t <= do), default=0.0)
+        klatki = [(t - p.start, o) for t, o in list(p.oczy) if max(od, koniec - ile_s) <= t <= do]
+        if len(klatki) < 2:
+            return {"brak": "za wcześnie"}
+        ruch = max(float((np.abs(a[1][::2, ::2].astype(np.int16) - b[1][::2, ::2]) > 24).mean()) for a, b in zip(klatki, klatki[1:]))
+        n = min(KLATEK_W_PASKU, len(klatki))
+        wybrane = [klatki[round(i * (len(klatki) - 1) / (n - 1))] for i in range(n)]
+        czas, oko = p.t(), self.bystre.odczyt.stan() if self.bystre.co else {}
+        jawne = od - p.start          # to, co program zapisał, gdy na ekranie było coś innego, też zostaje na Macu
+        notatki = [x for x in p.notatki if max(czas - 6, jawne) <= x[0] <= do - p.start]      # ani to, co doszło już po ostatnim sprawdzeniu
+        return {"nr": p.d.get("nr"), "obraz": self._kafle(p, [(*k, "") for k in wybrane], 3 if p.kafel[0] >= 0.8 * p.kafel[1] else KLATEK_W_PASKU, 0, wybrane[0][0] - FILM_CO_S), "czas_s": round(czas, 1), "od_zmiany_s": round(czas - p.podmiana, 1),
+                "ruch": round(ruch, 4), "notatki": wybierz(notatki, lambda x: x[1], 12), "ruchy": [[round(t, 2), co] for t, co, _ in list(p.ruchy) if max(czas - 4, jawne) <= t <= do - p.start][-16:], "stan": "" if p.zaslonil or p.niepewne else p.do_sprawdzenia[0][:800],
+                "wyniki": [q for _, q in p.proby], "nastawy": {k: v[0] for k, v in p.nastawy.items()}, "blokowane": "tak" if p.do_sprawdzenia[1] else "", "oko": {k: r["jakosc"] for k, r in (oko.get("rzeczy") or {}).items()}}
+
+    @classmethod
+    def _serwer(cls, d: dict) -> str:
         """Czyja strona jest pod środkiem obszaru: „poki.com”. Pusto poza przeglądarką."""
+        return gospodarz(cls._adres(d))
+
+    @staticmethod
+    def _adres(d: dict) -> str:
         (ox, oy, _, _), (x0, y0, x1, y1) = tlo.ramka_okna(d["wid"]), d["obszar"]
         blad, el = tlo.AX.AXUIElementCopyElementAtPosition(tlo.program(d["pid"]), ox + d["rog"][0] + (x0 + x1) / 2 * d["skala"], oy + d["rog"][1] + (y0 + y1) / 2 * d.get("skala_y", d["skala"]), None)
         adres = ""
@@ -1524,7 +1785,7 @@ class Nadzor:
             if tlo._atrybut(el, "AXRole") == "AXWebArea":
                 adres = str(tlo._atrybut(el, "AXURL") or "")     # ostatnia po drodze w górę: cała strona, a nie ramka z grą
             el = tlo._atrybut(el, "AXParent")
-        return gospodarz(adres)
+        return adres
 
     def _sprzatnij(self):
         self.pusc_wszystko()

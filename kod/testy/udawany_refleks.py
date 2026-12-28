@@ -46,6 +46,14 @@ def udawane_oko(plik, tryb, wid, x, y, szer, wys, w, h, fps, sygnaly, *_):
             c = l.split()
             if c[0] == "czytaj":
                 spozni = 1.3 if c[4] == "13" else 0.0       # wąski pasek: odpowiedź przychodzi po czasie
+                try:
+                    na_obrazie = json.loads(Path(os.environ["SWIAT"]).read_text()).get("na_obrazie")      # napisy narysowane w grze: [tekst, x0, y0, x1, y1] w pikselach klatki
+                except ValueError:
+                    na_obrazie = None
+                if na_obrazie is not None:
+                    x, y, s, w_ = map(int, c[2:6])
+                    powiedz(t="napisy", nr=int(c[1]), napisy=[[*q, 1.0] for q in na_obrazie if q[1] < x + s and q[3] > x and q[2] < y + w_ and q[4] > y])
+                    continue
                 threading.Timer(spozni, lambda c=c: powiedz(t="napisy", nr=int(c[1]), napisy=[["Wynik 332" if c[4] != "13" else "spóźniony", int(c[2]), int(c[3]), int(c[2]) + 50, int(c[3]) + 10, 1.0]])).start()
         os._exit(0)
     threading.Thread(target=pytania, daemon=True).start()
@@ -129,6 +137,21 @@ def udawany_nadzor(plik):
     tlo.ramka_okna, tlo.ustaw_kursor = ramka, lambda x, y: ruch(co="kursor", gdzie=[x, y])
     tlo._pod_punktem = lambda x, y: next(((wid, pid, 0, True) for wid, pid, x0, x1 in swiat().get("okna", [[7, 1, 0, 9999]]) if x0 <= x < x1), None)
     rr.Nadzor._serwer = staticmethod(lambda d: swiat().get("serwer", "gry.pl"))
+    rr.Nadzor._adres = staticmethod(lambda d: swiat().get("adres", "https://gry.pl/ptak"))
+    tlo.tytul_okna = lambda wid: swiat().get("tytul", "Ptak (12) - Safari")
+
+    def przeczytaj(pid, wid, limit_s=1.5, najwiecej=6000, slad=None):
+        ruch(co="czyta okno")
+        s = swiat()
+        if slad is not None:
+            slad |= {"adresy": [s.get("adres", "https://gry.pl/ptak"), *s.get("ramki", [])]} | {k: True for k in ("uciete", "gluche") if s.get(k)}
+        rzecz = {"el": None, "rola": "AXButton", "nazwa": "Zamknij", "podpowiedz": "", "podrola": "", "srodek": "", "ramka": (4, 4, 12, 12), "widac": True, "haslo": bool(s.get("jest_haslo")), "wartosc": None, "wlaczony": True, "fokus": False,
+                 "wybrany": False, "www": False}
+        return ([] if s.get("puste_okno") else [rzecz, *([rzecz | {"rola": "AXTextField", "nazwa": s["pole"]}] if s.get("pole") else [])]), []
+    atrybut, okno_ax = tlo._atrybut, tlo.okno_ax
+    tlo.przeczytaj, tlo.okno_ax = przeczytaj, lambda pid, wid: "okno" if swiat().get("ax_tytul") else okno_ax(pid, wid)
+    tlo._atrybut = lambda el, co: swiat().get("ax_tytul") if el == "okno" else atrybut(el, co)
+    tlo.adres_z_drzewa = lambda okno: swiat().get("drzewo", "")
     tlo.zrodlo_nowe, tlo.zrodlo_bez_blokady = lambda *a: None, lambda *a: None
     rece.pozycja_myszy, rece._przesun = lambda: tuple(swiat().get("strzalka", (900, 900))), lambda x, y: ruch(co="strzałka", gdzie=[x, y])
     rr.Quartz = N(kCGEventSourceStateHIDSystemState=1, kCGEventKeyDown=10, kCGEventLeftMouseDown=1,

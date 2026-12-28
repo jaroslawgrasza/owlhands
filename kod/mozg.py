@@ -24,7 +24,7 @@ import priorytet
 import siec
 import wysilek
 
-RUND_NAJWIECEJ = 120  # wiadomości z wynikami w jednym poleceniu; zwykły limit kroków jest niższy, to hamulec na zapętlenie
+BEZ_SKUTKU = 12   # tyle wiadomości z rzędu, z których nic nie wyszło, kończy polecenie. Ile ich jest razem, nie ma znaczenia: 27.12.2026 limit zatrzymał dema w połowie
 SPRAWDZONA = "Odpowiedź pokazana i sprawdzona."  # wynik „= …”, po którym nie ma już o co pytać modelu
 CZEKA = "Odpowiedź czeka: pokaże się, gdy zobaczysz, że cel jest osiągnięty, i odpiszesz samo OK."
 UCISZ_S = 5       # tyle ma na zamilknięcie, gdy go przerywamy; potem uważamy, że padł
@@ -35,6 +35,8 @@ MILCZENIE_S = 45  # tyle bez żadnego znaku od silnika (i bez pracującego narz�
 URWANE = ("Twoją ostatnią wiadomość urwał program, żeby te słowa nie czekały, aż ją dopiszesz. To nie „stop”: z tamtej wiadomości zrobione jest tylko to, "
           "co widać w wynikach akcji. Gdy te słowa niczego nie zmieniają, zrób resztę teraz.")
 DALEJ = "Pracuj dalej: zrób resztę polecenia."   # po linii „dalej”
+NIC_NIE_ROBI = {"pomyśl", "plan", "widget", "zakoncz"}
+ZAPETLONE = "To zadanie się zapętliło, więc je przerwałam."
 JALOWE = 2        # tyle wiadomości z rzędu może się skończyć na „dalej” bez żadnej akcji
 SAMO_OK = re.compile(r"\W*(?:ok)?\W*", re.I)  # zdanie dla programu, nie dla użytkownika: nie może zastąpić prawdziwej odpowiedzi
 # Słowo, po którym następne zaczyna się wielką literą. Czy to koniec zdania, mówi dopiero konczy_zdanie(): razem w jednym wyrażeniu trwało to
@@ -94,6 +96,7 @@ class Tura:
     blad: str = ""        # zdanie dla użytkownika
     przerwana: bool = False
     zerwana: bool = False # zawiódł silnik albo sieć: ta sama wiadomość wysłana jeszcze raz może się udać
+    dluga: bool = False   # rozmowa urosła ponad miarę i program urwał ją przed następną wiadomością: resztę zadania weźmie nowa
     urwana: bool = False  # program urwał wiadomość, zanim cokolwiek z niej ruszyło: rozmowa czeka na słowa użytkownika
     wiadomosci: int = 0
     wprost: bool = False  # ta odpowiedź przyszła linią „= …”, a nie luźnym zdaniem
@@ -171,6 +174,9 @@ class Mozg:
         self.cala = False
         self.pisana: Wiadomosc | None = None   # wiadomość, która właśnie przychodzi
         self.pisana_od = 0.0
+        self.za_dluga: Callable[[int], bool] | None = None   # czy resztę zadania ma wziąć nowa, krótsza rozmowa
+        self.skraca: asyncio.Future | None = None            # urywa właśnie wiadomość z tego powodu
+        self.na_nic = 0             # ile wiadomości z rzędu niczego nie zrobiło
         self.wtracenie = False      # ostatnią urwał program, bo użytkownik coś powiedział; rozmowa idzie dalej
         self.dalej = False          # skończyła się linią „dalej”: odpowiedź w niej jest dla użytkownika na teraz, a praca trwa
         self.biezaca: tuple[Tura, threading.Event, Callable] | None = None  # razem z rękami: spóźnione narzędzie starej tury nie trafi do nowej
@@ -234,6 +240,7 @@ class Mozg:
         self.znak, biezaca = time.time(), self.biezaca
         if klient is not self.klient or biezaca is None:
             return {}
+        self._wyszlo(dane["tool_name"], dane.get("tool_response") is None)
         tekst = await self._co_obok(biezaca, dane["tool_name"], dane.get("tool_response"))
         return {"hookSpecificOutput": {"hookEventName": dane["hook_event_name"], "additionalContext": tekst}} if tekst else {}
 
@@ -279,6 +286,11 @@ class Mozg:
                 self.znak = time.time()
                 self.czasy_linii.append(self.znak - od)
             self.wyniki_linii.append((nazwa, bloki, blad))
+            self._wyszlo(nazwa, blad)
+
+    def _wyszlo(self, nazwa: str, blad: bool):
+        if not blad and nazwa not in NIC_NIE_ROBI:
+            self.na_nic = 0
 
     def podnies(self, powod: str, do: str = wysilek.TRUDNY):
         if wysilek.wyzszy(self.wysilek, do) != self.wysilek:
@@ -434,6 +446,7 @@ class Mozg:
                 finally:
                     self.pracuje -= 1
                     self.znak = time.time()
+                self._wyszlo(nazwa, blad)
                 if self.biezaca is biezaca and self.wyniki_linii:
                     # Silnik zaraz po narzędziu pyta model dalej. Wyniki linii sprzed niego muszą pojechać razem z jego wynikiem: wysłane
                     # osobno przychodziły już po odpowiedzi modelu, a jego „OK” na nie ją zastępowało.
@@ -629,6 +642,14 @@ class Mozg:
                     self.bledy.append(f"wtrącenie: {type(b).__name__}: {b}")
         self._w_petli(zrob())
 
+    async def _urwij_na_poczatku(self):
+        """Długość rozmowy silnik podaje, zanim model napisze pierwsze słowo, więc urwana w tej chwili wiadomość nie zdąży niczego zlecić."""
+        try:
+            await self.klient.interrupt()
+        except Exception as b:  # noqa: BLE001  (zadanie idzie wtedy dalej w tej samej rozmowie)
+            self.wtracenie = False
+            self.bledy.append(f"skracanie: {type(b).__name__}: {b}")
+
     def zostalo(self) -> float:
         """Ile sekund zajmą jeszcze rękom zapisane już linie, w tempie ostatnich. Tej, która właśnie trwa, nie liczy."""
         czekaja = sum(not linia.done() for linia in list(self.linie_w_toku)) - 1
@@ -636,15 +657,17 @@ class Mozg:
 
     def tura(self, tresc: list[dict] | Callable[[bool], list[dict]], stop: threading.Event, wykonaj: Callable, na_wiadomosc: Callable[[Wiadomosc], None] | None = None,
              na_tekst: Callable[[str], None] | None = None, na_plan: Callable[[str, dict], None] | None = None,
-             na_poczatek: Callable[[str], None] | None = None, dopowiedziane: Callable[[], list[dict]] | None = None) -> Tura:
+             na_poczatek: Callable[[str], None] | None = None, dopowiedziane: Callable[[], list[dict]] | None = None,
+             za_dluga: Callable[[int], bool] | None = None) -> Tura:
         """Wysyła treść i czeka na koniec odpowiedzi razem ze wszystkimi akcjami po drodze.
         tresc może być funkcją (czy rozmowa jest świeża) -> bloki: składa wiadomość dopiero, gdy poprzednia tura się skończyła.
         wykonaj(nazwa, dane, miejsce) -> (bloki treści, czy błąd), w osobnym wątku. na_tekst: gotowy kawałek tekstu, zanim ruszy akcja po nim.
         na_poczatek: pierwsze zdanie dłuższej odpowiedzi, w osobnym wątku; całość i tak przychodzi na końcu.
-        dopowiedziane: słowa użytkownika, które nie zdążyły dołączyć do wyniku żadnej akcji; pytana tuż przed wysłaniem wyników."""
-        return self._w_petli(self._tura(tresc, stop, wykonaj, na_wiadomosc, na_tekst, na_plan, na_poczatek, dopowiedziane)).result()
+        dopowiedziane: słowa użytkownika, które nie zdążyły dołączyć do wyniku żadnej akcji; pytana tuż przed wysłaniem wyników.
+        za_dluga(ile tokenów): czy resztę zadania ma już wziąć nowa rozmowa; pytana na początku każdej wiadomości poza pierwszą."""
+        return self._w_petli(self._tura(tresc, stop, wykonaj, na_wiadomosc, na_tekst, na_plan, na_poczatek, dopowiedziane, za_dluga)).result()
 
-    async def _tura(self, tresc, stop, wykonaj, na_wiadomosc, na_tekst, na_plan=None, na_poczatek=None, dopowiedziane=None) -> Tura:
+    async def _tura(self, tresc, stop, wykonaj, na_wiadomosc, na_tekst, na_plan=None, na_poczatek=None, dopowiedziane=None, za_dluga=None) -> Tura:
         async with self.zamek:  # poprzednia, przerwana tura musi najpierw oddać swój koniec
             w = Tura()
             if stop.is_set():
@@ -663,7 +686,8 @@ class Mozg:
 
                 self.rece, self.linie_w_toku, self.wyniki_linii = asyncio.Lock(), [], []
                 self.na_plan, self.kolej_planu, self.na_poczatek = na_plan, asyncio.Lock(), na_poczatek
-                self.podniesiony, runda, odpowiedz, jalowe, klopoty = "", 0, "", 0, 0
+                self.za_dluga, self.skraca = za_dluga, None
+                self.podniesiony, runda, odpowiedz, jalowe, klopoty, self.na_nic = "", 0, "", 0, 0, 0
                 while True:
                     runda += 1
                     await self._ustaw_wysilek()
@@ -687,11 +711,18 @@ class Mozg:
                         odpowiedz = w.tekst
                     elif odpowiedz:   # „OK” na wyniki, które przyszły już po odpowiedzi
                         w.tekst = odpowiedz
+                    if self.skraca is not None:
+                        await self.skraca
+                        self.skraca = None
+                        # Z tej wiadomości zwykle nic nie ruszyło, a wyniki poprzednich rozmowa już zna. Gdyby coś jednak zdążyło, najpierw dostanie wynik, a skróci się przy następnej.
+                        if self.wtracenie and not wyniki and not w_toku.wola and not stop.is_set() and not w.blad:
+                            w.dluga = True
+                            break
                     jalowe = jalowe + 1 if self.dalej and all(n == "zakoncz" for n, _, _ in wyniki) else 0
                     if stop.is_set() or w.blad or w.cicho and not any(blad for *_, blad in wyniki) or self._koniec(wyniki) and not (self.dalej and jalowe <= JALOWE):
                         break
-                    if runda >= RUND_NAJWIECEJ:
-                        w.blad = "To zadanie się zapętliło, więc je przerwałam."
+                    if self.na_nic >= BEZ_SKUTKU:
+                        w.blad = ZAPETLONE
                         break
                     if any(blad for nazwa, _, blad in wyniki if nazwa != "widget"):   # literówka we wzorze nie wymaga dłuższego namysłu
                         klopoty += 1
@@ -715,7 +746,8 @@ class Mozg:
                 self.biezaca = None   # narzędzie, które czekało za ruszającą akcją, zobaczy to i nie ruszy
                 await self._az_skoncza(stop)
             w.przerwana = stop.is_set()
-            w.urwana = self.wtracenie and not w.przerwana and not w.blad
+            w.dluga = w.dluga and not w.przerwana and not w.blad
+            w.urwana = self.wtracenie and not w.przerwana and not w.blad and not w.dluga
             if w.blad:
                 w.tekst = ""
             return w
@@ -772,6 +804,13 @@ class Mozg:
                     self.zaczete = self.wywolane = 0
                     self.cala = False
                 self.bufor, self.zbiera = "", None
+                if self.skraca is None and w.wiadomosci > 1 and not self.wtracenie and not self.biezaca[1].is_set():
+                    if petla := self.na_nic >= BEZ_SKUTKU:   # narzędzia silnika robią całą rundę bez wracania do pętli w _tura
+                        w.blad = ZAPETLONE
+                    if petla or self.za_dluga is not None and self.za_dluga(b.wejscie + b.z_pamieci):
+                        self.wtracenie = True   # od razu, żeby z tego, co zdąży jeszcze przyjść, nic nie ruszyło
+                        self.skraca = asyncio.ensure_future(self._urwij_na_poczatku())
+                self.na_nic += 1
             elif t == "content_block_start" and e["content_block"]["type"] == "thinking":
                 b.mysli_od = time.perf_counter()
             elif t == "content_block_start" and e["content_block"]["type"] == "tool_use":

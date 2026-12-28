@@ -128,6 +128,8 @@ class Strojenie:
         return X[int(np.argmax(przewidz(X, y, X, srodek)[0]))]
 
     def najlepsze(self) -> dict[str, float]:
+        if not self.liczby:               # wynik() bez nastaw(): liczymy próby, a nie ma czego stroić
+            return {}
         nazwy, X, y, srodek = self._osie()
         if not nazwy or not len(X):
             return {n: self._start(n) for n in nazwy}

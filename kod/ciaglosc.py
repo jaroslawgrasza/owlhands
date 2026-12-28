@@ -19,6 +19,9 @@ ZAPAS_S = 10                          # tyle przed końcem pamięci podręcznej 
 # odpowiedzi (pomiar z 27.12.2026: pierwsza akcja po 2,7 s przy 144-210 tysiącach tokenów i po 2,8 s przy 35-102). Przy 160 000 dwa długie zadania
 # tego wieczoru skończyły się ucięciem wątku.
 NAJWIECEJ = 300_000
+# W środku zadania, z notatką. Bez limitu kroków jedno zadanie samo potrafi dojść do granicy wyżej (62 wiadomości dały 177 tysięcy), a tam wątek przepada, więc skraca się wcześniej.
+W_PRACY, W_PRACY_O = 240_000, 60_000
+W_PRACY_DOSC, W_ZADANIU = 280_000, 20_000   # od tylu skraca nawet wtedy, gdy właśnie odpowiada; tyle musi przybyć w samym zadaniu, bo dwa kliknięcia w długiej rozmowie nie są warte notatki
 PO_NIEPOWODZENIU_S = 60
 
 PROSBA = """[Program: ta rozmowa zrobiła się długa, więc zaraz zamienię ją na nową, krótszą. Nowa będzie znała listę poleceń tej sesji i Twoje \
@@ -26,12 +29,19 @@ odpowiedzi, ale nie zobaczy zrzutów ani szczegółów. Napisz dla niej notatkę
 następne zdanie użytkownika byłoby niezrozumiałe: nad czym teraz pracuje i na czym stanęło; co jest otwarte i gdzie; do czego może się odwołać \
 słowami „to”, „ten drugi”, „tamta strona” (nazwy, liczby i adresy, w kolejności z ekranu); co obiecałaś albo co czeka; co się nie udało i dlaczego. \
 Haseł, kodów i kluczy nie przepisuj. Użytkownik tej notatki nie zobaczy. Gdyby zamiast zamiany przyszło nowe polecenie, notatka jest już niepotrzebna.]"""
+PROSBA_W_PRACY = """[Program: to zadanie trwa długo i rozmowa zrobiła się za długa, więc zaraz zamienię ją na nową i dokończysz je tam. Nowa dostanie \
+polecenie użytkownika, wszystko, co dopowiedział, listę zrobionych akcji i świeży zrzut, ale nie zobaczy poprzednich zrzutów, wyników ani szczegółów. Nic teraz nie rób. \
+Napisz dla siebie notatkę: sam tekst, najwyżej 20 krótkich linii, bez żadnych akcji. Zapisz: co jest zrobione i sprawdzone; co zostało, po kolei; co już wiesz o tym \
+programie albo stronie (gdzie co jest, co działa, czego nie próbować i czemu); liczby, nazwy i adresy, które będą jeszcze potrzebne; co obiecałaś użytkownikowi i o co \
+prosił po drodze. Haseł, kodów i kluczy nie przepisuj. Użytkownik tej notatki nie zobaczy.]"""
+BEZ_ZAMIANY = "[Program: rozmowa na razie się nie zmienia, bo użytkownik coś powiedział. Pracuj dalej.]"
 WSTEP = """[Program: to dalszy ciąg tej samej sesji w nowej, krótszej rozmowie. Twoja notatka z poprzedniej, na czym stanęło:
 {notatka}
 Nowego polecenia jeszcze nie ma. Odpisz samo OK.]"""
 
 
 def dluga(tokeny: int, podstawa: int) -> bool: return tokeny > max(DLUGA, podstawa + DLUGA_O)
+def za_dluga_w_pracy(tokeny: int, podstawa: int) -> bool: return tokeny > max(W_PRACY, podstawa + W_PRACY_O)
 def srednia(tokeny: int, podstawa: int) -> bool: return tokeny > max(SREDNIA, podstawa + SREDNIA_O)
 
 
