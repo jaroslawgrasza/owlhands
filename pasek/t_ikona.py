@@ -320,7 +320,7 @@ try:
     # ---- Sowa z terminala, z prawdziwym pasek.py ----
     sprawdz(ikona.koniec() == 0, "kończy się razem z wejściem")
     ikona = Ikona(przez_system=True)
-    KOD = f'''import sys, time, threading; sys.dont_write_bytecode = True; sys.path.insert(0, {str(TU)!r}); import pasek
+    KOD = f'''import sys, time, threading; sys.dont_write_bytecode = True; sys.path.insert(0, {str(TU.parent / "kod")!r}); import pasek
 stop, mik = threading.Event(), dict(mikrofon=False)
 def co(zd): stop.set() if zd["t"] == "wylacz" else (mik.update(mikrofon=bool(zd.get("wlacz"))), p.oglos())
 pasek.IKONA = {ID_IKONY!r}
@@ -343,7 +343,7 @@ p = pasek.Pasek(lambda: dict(mik), co, {str(GNIAZDO)!r}).start(); stop.wait(60);
     shutil.copytree(SOWA, OBOK)   # też zmyślona: prawdziwa pokazałaby się na pasku
     subprocess.run(["plutil", "-replace", "CFBundleIdentifier", "-string", ID_IKONY + "2", str(OBOK / "Contents/Info.plist")], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", str(OBOK)], check=True, capture_output=True)
-    subprocess.run([sys.executable, "-c", f'''import sys, time; sys.dont_write_bytecode = True; sys.path.insert(0, {str(TU)!r}); import pasek
+    subprocess.run([sys.executable, "-c", f'''import sys, time; sys.dont_write_bytecode = True; sys.path.insert(0, {str(TU.parent / "kod")!r}); import pasek
 pasek.SOWA, pasek.IKONA = {ID!r}, {ID_IKONY + "2"!r}
 for _ in range(2): pasek.uruchom_ikone(); time.sleep(1.5)'''], check=True)
     sprawdz([w[2] for w in zapis() if "--z-sowa" in w[2]] == ["start --z-sowa"] and ile("otwarta") == 0 and len(programy(OBOK)) == 1, "Sowa otwiera ikonę obok siebie, ale działającej drugi raz nie", zapis()[-3:])
