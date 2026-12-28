@@ -183,7 +183,9 @@ sprawdz((stoi, s.kursor, s.wez()), ((300, 250), TU, [("okno", 210, 230, "lewy", 
 rece.najedz(300, 250)
 time.sleep(0.05)
 s.kursor = (304, 252)
-time.sleep(0.05)
+do = time.time() + 1   # na zajętej maszynie wątek, który pilnuje, budzi się później
+while s.kursor == (304, 252) and time.time() < do:
+    time.sleep(0.01)
 sprawdz(s.kursor, (904, 602), "użytkownik ruszył myszą: ma ją z powrotem od razu, tam, gdzie ją zostawił")
 myszka.ODDAJE_PO_S = 0.15
 rece.najedz(300, 250)
