@@ -2,8 +2,7 @@
 # Usuwa Owlhands z tego Maca: obie aplikacje, zgody systemowe i klucz z pęku kluczy.
 # Pamięć (czego się nauczyła, co robiła) zostaje, chyba że podasz --z-pamiecia. Tego folderu skrypt nie usuwa.
 programy="$HOME/Applications"; pamiec="$HOME/Library/Application Support/Sowa"
-[[ "$(defaults read -g AppleLanguages 2>/dev/null | sed -n 2p)" == *pl* ]] && polski=1 || polski=0
-mow() { (( polski )) && print -r -- "$1" || print -r -- "$2"; }
+source ${0:A:h}/kod/jezyk.sh
 
 for a in Owlhands "Ikona Owlhands"; do
   wzor="^$programy/$a.app/Contents/MacOS/"
@@ -15,7 +14,9 @@ security delete-generic-password -s owlhands-soniox >/dev/null 2>&1
 
 if [[ "$1" == --z-pamiecia ]]; then
   rm -rf "$pamiec"
-  mow "Owlhands usunięta razem z pamięcią. Został ten folder: ${0:A:h}" "Owlhands is gone, along with its memory. This folder is left: ${0:A:h}"
+  mow "Owlhands usunięta razem z pamięcią. Został ten folder: ${0:A:h}" "Owlhands is gone, along with its memory. This folder is left: ${0:A:h}" \
+      "Owlhands se ha eliminado junto con su memoria. Queda esta carpeta: ${0:A:h}"
 else
-  mow "Owlhands usunięta. Została jej pamięć ($pamiec) i ten folder (${0:A:h})." "Owlhands is gone. Its memory ($pamiec) and this folder (${0:A:h}) are left."
+  mow "Owlhands usunięta. Została jej pamięć ($pamiec) i ten folder (${0:A:h})." "Owlhands is gone. Its memory ($pamiec) and this folder (${0:A:h}) are left." \
+      "Owlhands se ha eliminado. Quedan su memoria ($pamiec) y esta carpeta (${0:A:h})."
 fi

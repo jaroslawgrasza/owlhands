@@ -8,9 +8,9 @@ An owl that lives in your Mac's notch. You talk, it looks at your screen and doe
 
 It works with its own pointer, so yours stays in your hand. Before it sends, pays for or deletes anything, it asks. Say "stop" and it stops.
 
-**For now it understands only Polish.** The interface is in Polish too.
+It speaks English, Polish and Spanish. A new install takes your Mac's language, and you can switch in the notch.
 
-Ten recordings of what it can do, from sudoku to Blender: **[owlhands.pl](https://owlhands.pl/en/)** · [Po polsku](README.pl.md)
+Ten recordings of what it can do, from sudoku to Blender: **[owlhands.pl](https://owlhands.pl/en/)** · [Po polsku](README.pl.md) · [En español](README.es.md)
 
 ## Install
 
@@ -38,14 +38,14 @@ The script builds everything on your Mac from the source in this repo and puts t
 
 ## Try saying
 
-| Polish | What happens |
+| | |
 |---|---|
-| „Dodaj spotkanie z Anią jutro o dziesiątej” | opens Calendar and adds it |
-| „Ile płacę i do kiedy?” | finds it on the screen and marks it |
-| „Zrób mi minutnik do herbaty” | writes a small tool and opens it in the notch |
-| „Znajdź tani lot do Lizbony” | gives the job to an agent in the background |
-| „Jutro o ósmej przejrzyj pocztę” | does it at eight |
-| „Stop” | drops everything |
+| "Add a meeting with Anna tomorrow at ten" | opens Calendar and adds it |
+| "How much do I have to pay, and by when?" | finds it on the screen and marks it |
+| "Make me a tea timer" | writes a small tool and opens it in the notch |
+| "Find a cheap flight to Lisbon" | gives the job to an agent in the background |
+| "Tomorrow at eight, go through my email" | does it at eight |
+| "Stop" | drops everything |
 
 The games on the site are played by small programs that Owlhands writes for itself on the spot. A new game usually takes it a few tries.
 
@@ -54,6 +54,7 @@ The games on the site are played by small programs that Owlhands writes for itse
 - **Your voice** goes to Soniox while the owl's eyes are open. Click them and it falls asleep, microphone included.
 - **What you said and screenshots** go to Anthropic, through your own Claude account.
 - **Sound playing on the Mac** goes to OpenAI only if you turn that on (`SOWA_SLUCH_ASTRY=1`, needs the ChatGPT app).
+- **Pictures of a game it is playing**, along with the game program and what you asked for, go to OpenAI only if you say "turn on Astra" (also needs the ChatGPT app). Astra then watches the game and corrects it as it goes.
 - **Memory, the log of what it did, and the camera picture** stay on the Mac. The Soniox key sits in the Keychain.
 
 It has the same access to your Mac as you do. It is made to ask before anything that can't be undone, but it can be wrong, so watch it at first.
@@ -80,9 +81,11 @@ Most of them are in the notch. These go in `~/.zshrc`:
 | `SONIOX_API_KEY` | use this key instead of the one in the Keychain (`SONIOX_API_KEY_EU` for servers in the EU) |
 | `SOWA_INTERNET=0` | no web search |
 
+To choose the language while installing: `~/Owlhands/install.sh --lang en` (`pl`, `en` or `es`).
+
 ## Inside
 
-Python does the thinking and clicking, Swift draws the notch, listens and watches. Names and comments in the code are in Polish. `kod/sowa2.py` ties it together, `kod/mozg.py` talks to Claude, `kod/notch` is the owl, `kod/zgody.py` decides when to ask, `kod/refleks.py` plays the games, `pasek` is the menu bar icon.
+Python does the thinking and clicking, Swift draws the notch, listens and watches. Names and comments in the code are in Polish, and translations sit in `kod/jezyki`. `kod/sowa2.py` ties it together, `kod/mozg.py` talks to Claude, `kod/notch` is the owl, `kod/zgody.py` decides when to ask, `kod/refleks.py` plays the games, `pasek` is the menu bar icon.
 
 ```bash
 ./testy.sh

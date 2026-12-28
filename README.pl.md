@@ -8,9 +8,9 @@ Sowa, która mieszka w notchu Maca. Mówisz, a ona patrzy na ekran i sama klika,
 
 Ma własny wskaźnik, więc Twój zostaje w Twojej ręce. Zanim coś wyśle, kupi albo usunie, pyta. Słowo „stop” przerywa wszystko.
 
-**Na razie rozumie tylko po polsku.**
+Mówi po polsku, angielsku i hiszpańsku. Nowa instalacja bierze język Maca, a zmienisz go w notchu.
 
-Dziesięć nagrań tego, co umie, od sudoku po Blendera: **[owlhands.pl](https://owlhands.pl)** · [In English](README.md)
+Dziesięć nagrań tego, co umie, od sudoku po Blendera: **[owlhands.pl](https://owlhands.pl)** · [In English](README.md) · [En español](README.es.md)
 
 ## Instalacja
 
@@ -54,6 +54,7 @@ W gry ze strony grają małe programy, które Owlhands pisze sobie na poczekaniu
 - **Głos** idzie do Soniox, dopóki sowa ma otwarte oczy. Kliknij je, a zaśnie razem z mikrofonem.
 - **To, co mówisz, i zrzuty ekranu** idą do Anthropic, przez Twoje konto Claude.
 - **Dźwięk, który gra na Macu,** idzie do OpenAI tylko wtedy, gdy to włączysz (`SOWA_SLUCH_ASTRY=1`, potrzebna aplikacja ChatGPT).
+- **Obraz gry, w którą gra,** razem z programem do tej gry i Twoim poleceniem, idzie do OpenAI tylko wtedy, gdy powiesz „włącz Astrę” (też potrzebna aplikacja ChatGPT). Astra ogląda wtedy grę i poprawia ją w trakcie.
 - **Pamięć, dziennik tego, co robiła, i obraz z kamery** zostają na Macu. Klucz Soniox leży w pęku kluczy.
 
 Ma na Macu taki sam dostęp jak Ty. Jest zrobiona tak, żeby pytać przed tym, czego nie da się cofnąć, ale może się pomylić, więc na początku patrz, co robi.
@@ -80,9 +81,11 @@ Większość jest w notchu. Te wpisuje się do `~/.zshrc`:
 | `SONIOX_API_KEY` | ten klucz zamiast tego z pęku kluczy (`SONIOX_API_KEY_EU` dla serwerów w Unii) |
 | `SOWA_INTERNET=0` | bez szukania w internecie |
 
+Język możesz wybrać już przy instalacji: `~/Owlhands/install.sh --lang pl` (`pl`, `en` albo `es`).
+
 ## W środku
 
-Python myśli i klika, a Swift rysuje notch, słucha i patrzy. `kod/sowa2.py` spina całość, `kod/mozg.py` rozmawia z Claude'em, `kod/notch` to sowa, `kod/zgody.py` decyduje, kiedy zapytać, `kod/refleks.py` gra w gry, a `pasek` to ikona na pasku menu.
+Python myśli i klika, a Swift rysuje notch, słucha i patrzy. `kod/sowa2.py` spina całość, `kod/mozg.py` rozmawia z Claude'em, `kod/notch` to sowa, `kod/zgody.py` decyduje, kiedy zapytać, `kod/refleks.py` gra w gry, `pasek` to ikona na pasku menu, a w `kod/jezyki` leżą tłumaczenia.
 
 ```bash
 ./testy.sh
