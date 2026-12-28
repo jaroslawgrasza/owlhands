@@ -41,7 +41,7 @@ jobs:
         env:
           # t_agenci_silnik pyta klasyfikator Claude Code, a on działa tylko po zalogowaniu. Reszta mierzy czas albo klatki, a maszyna wirtualna
           # bywa kilka razy wolniejsza od Maca, więc te uruchom u siebie.
-          POMIN: t_agenci_silnik t_bez_limitu t_czytanie t_media t_mozg t_mysz t_myszka t_nazwy t_pamiec t_pasek t_pozyczanie t_refleks t_refleks_astra t_reszta t_straz_okien t_tablica t_tempo t_wyrazenia
+          POMIN: t_agenci_silnik t_bez_limitu t_czytanie t_media t_mozg t_mysz t_myszka t_nazwy t_pamiec t_pasek t_pozyczanie t_refleks t_refleks_astra t_reszta t_straz_okien t_tablica t_tempo t_wyrazenia t_wzrok
       - name: Usuwanie
         if: always()
         run: ./uninstall.sh && [ ! -e ~/Applications/Owlhands.app ]

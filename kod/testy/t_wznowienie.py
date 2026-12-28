@@ -137,7 +137,7 @@ sprawdz((WTEDY, ek.dziennik, "Klikam „Usuń”" in tekst(1), odp), ([1], [("kl
 for ile_akcji, ma in ((10, ("Klikam „Dodaj”; " * 10).rstrip("; ")), (50, "i jeszcze 10 wcześniejszych")):
     ek = lista()
     for awaria in ("AWARIA", "BEZ SIECI"):
-        zadanie("dodaj zadania", ek, "klik „Dodaj”\n" * ile_akcji, awaria, "= Dodałam.", "OK")
+        zadanie("dodaj zadania", ek, "klik „Dodaj”\n" * ile_akcji, awaria, "= Dodałam.", "OK", limit_s=60)   # 50 kliknięć to ok. 10 s, a na maszynie wirtualnej więcej
         sprawdz(ma in tekst(2), True, f"model dostaje całą listę, a gdy jest bardzo długa, wie, ile akcji w niej brakuje ({ile_akcji}, {awaria})", tekst(2)[-1500:])
 
 # ---- nazwa z ekranu nie udaje słów programu ----

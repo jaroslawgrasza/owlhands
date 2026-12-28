@@ -2,8 +2,11 @@
 import asyncio
 import os
 import sys
+import threading
 import time
+import traceback
 import types
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from mozg import Mozg as PRAWDZIWY  # noqa: E402  (zanim atrapa podstawi swój)
@@ -80,7 +83,18 @@ s.skacze, s.arg.na_sucho = False, False
 s.straznik = lambda z: None
 
 
-def zadanie(polecenie, ekran, *rundy, w_trakcie=None, pewne=True):
+def gdzie_stoi():
+    """Na maszynie wirtualnej GitHuba nie da się podejrzeć, na co czeka zadanie, które się nie skończyło, więc mówi to sam test."""
+    nazwy = {w.ident: w.name for w in threading.enumerate()}
+    stosy = [(nazwy.get(nr, nr), traceback.extract_stack(ramka)) for nr, ramka in sys._current_frames().items()]
+    petla = getattr(s.mozg, "petla", None)
+    stosy += [(f"petla {r.get_name()}", traceback.StackSummary.extract((f, f.f_lineno) for f in r.get_stack())) for r in (asyncio.all_tasks(petla) if petla else ())]
+    for nazwa, stos in stosy:
+        if any("/kod/" in x.filename and "/.venv/" not in x.filename for x in stos):
+            print(f"FAIL stoi {nazwa}: " + " < ".join(f"{Path(x.filename).name}:{x.lineno} {x.name}" for x in reversed(stos[-9:])), flush=True)
+
+
+def zadanie(polecenie, ekran, *rundy, w_trakcie=None, pewne=True, limit_s=12):
     """Zwraca (odpowiedzi, co zrobiły ręce, ile razy zapytano model)."""
     for n in ("klik", "klawisze", "pisz", "wklej", "prosto"):
         setattr(rece, n, getattr(ekran, n))
@@ -92,8 +106,9 @@ def zadanie(polecenie, ekran, *rundy, w_trakcie=None, pewne=True):
     z = s.wykonaj_zadanie(polecenie, time.time(), pewne=pewne)
     if w_trakcie:
         w_trakcie(z)
-    if not z.gotowe.wait(12):
+    if not z.gotowe.wait(limit_s):
         BLEDY.append(f"„{polecenie}” się nie skończyło")
+        gdzie_stoi()
     time.sleep(0.05)
     zadanie.z = z
     return [x[2] for x in s.dialog if x[1] == "sowa"], ekran.dziennik, len(silnik.pytania)
