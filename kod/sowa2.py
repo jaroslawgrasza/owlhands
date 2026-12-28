@@ -85,6 +85,7 @@ import oko as oko_mod
 import okna as okna_mod
 import pasek
 import pisak
+import priorytet
 import przod as przod_mod
 import rece
 import dyzur as dyzur_mod
@@ -1851,6 +1852,15 @@ class Sowa2:
             if self.czytaja[0] is not z:
                 z.wstepna_widac = False   # „Klikam…” zasłoniło odpowiedź, więc na końcu trzeba ją pokazać znowu albo sprostować
 
+    def nie_koniec(self, z: Zadanie, nowe: bool = False):
+        """Po „= Już mierzę.” model dostał jeszcze wynik jakiejś akcji, więc to zdanie nie zamyka polecenia i jego następne słowa mają się pokazać. 27.12.2026
+        o 22:41 wynik pomiaru przepadł, a na wyspie drugi raz stanęło „Już mierzę”. nowe: samo „OK” też już tamtego zdania nie potwierdza."""
+        with self.zamek:
+            z.zamkniete = False
+            if nowe and z.w_biegu:
+                z.notatki.append(z.wstepna)
+                z.wstepna, z.w_biegu = "", False
+
     def daj_przeczytac(self, z: Zadanie):
         """Odpowiedź, po której Sowa pracuje dalej, zostaje na wyspie, dopóki nie da się jej przeczytać. Potem znowu widać, co robi."""
         self.czytaja = z, self.zajete_do
@@ -2236,13 +2246,15 @@ class Sowa2:
         if not (wybiera or nazwa == "type" or enter or wkleja or niepewne or TERMINALE.match(self.program_z_przodu() or "")) or not (z_menu and wybiera or self.w_konsoli(context, f"{na_co}\n{teraz}" if wybiera else None)):
             z.linia, z.linia_pewna, z.linia_gdzie = "", False, None   # akcja poza terminalem, a w nim mogło się tymczasem zmienić wszystko
             return False, ""
-        if nazwa == "right_click" or klika and (rola in OTWIERA_MENU or {"ctrl", "control"} & set(rece.nazwy_klawiszy(dane.get("text") or getattr(context, "z_klawiszem", "")))):   # klik z ctrl to też prawy
-            z.menu_w_konsoli = przod_mod.przedni_pid(), "wisi"
-        elif wybiera:   # klik w coś bez nazwy mógł trafić w „Wklej”
-            if klika and (z_menu or rola in ("AXMenuItem", "AXMenu")):   # pozycja mogła tylko rozwinąć następne menu
-                z.menu_w_konsoli = przod_mod.przedni_pid(), "może"
-            wkleja = any(map(WKLEJ.match, (na_co, teraz))) or not (cel or teraz)
+        if wybiera:
+            prawy = nazwa == "right_click" or klika and bool({"ctrl", "control"} & set(rece.nazwy_klawiszy(dane.get("text") or getattr(context, "z_klawiszem", ""))))   # klik z ctrl to też prawy
+            # klik w coś bez nazwy mógł trafić w „Wklej”; prawy otwiera tylko menu, chyba że jakieś już wisi, bo w nim każdy przycisk wybiera
+            wkleja = any(map(WKLEJ.match, (na_co, teraz))) or not (cel or teraz or prawy and not z_menu)
             z.klik_w_konsoli = punkt
+            if prawy or klika and rola in OTWIERA_MENU:
+                z.menu_w_konsoli = przod_mod.przedni_pid(), "wisi"
+            elif klika and (z_menu or rola in ("AXMenuItem", "AXMenu")):   # pozycja mogła tylko rozwinąć następne menu
+                z.menu_w_konsoli = przod_mod.przedni_pid(), "może"
         if nazwa == "middle_click" or wkleja and (nazwa == "key" and "shift" in klawisze or any(WKLEJ.match(n) and not TYLKO_WKLEJ.fullmatch(n) for n in (na_co, teraz))):
             raise NieWTerminalu("To wkleja do terminala coś innego niż schowek, na przykład zaznaczenie, i nie widać z góry co. Skopiuj to i wklej skrótem cmd+v albo wpisz polecenie wprost.")
         pole = dostepnosc.fokus() or {}
@@ -3189,6 +3201,7 @@ class Sowa2:
         if self.przez_api or not self.adaptuje:
             return
         w = wysilek.ocen(polecenie, self.dziupla.u.namysl)
+        self.mozg.trudny = wysilek.trudny(self.dziupla.u.namysl)
         self.mozg.wysilek = wysilek.wyzszy(w, self.mozg.wysilek) if nie_nizej else w
 
     # ---- skok ----
@@ -4796,6 +4809,7 @@ class Sowa2:
     def pracuj_abonament(self, z: Zadanie):
         """Rozmowa z modelem przez silnik Claude Code. On prowadzi pętlę narzędzi, a każda akcja wraca do Wykonawcy.
         To samo dla zwykłego zadania i dla podejścia, które ruszyło przed końcem zdania i czeka, czy trafiło."""
+        priorytet.wazny()
         pulpit = Pulpit(self, z, confirm=lambda kontekst: self.zgoda_dla_sdk(z, pulpit, kontekst))
         wykonawca = narzedzia.Wykonawca(self, z, pulpit, self.funkcje(z, pulpit))
         odpowiedz, tura, t0, blad_tekst = "", 0, time.time(), None
@@ -5327,6 +5341,7 @@ class Sowa2:
     def sluchacz(self, kolejka, z_telefonu: bool = False):
         """z_telefonu: słowa z iPhone'a (telefon.py). Mikrofon Maca wtedy milczy, więc jego wyciszenie ich nie dotyczy."""
         dalej = False   # głos wrócił, zanim skończyło się rozpoznawanie zdania, które zaraz przyjdzie
+        priorytet.wazny()
         while True:
             zdarzenie = kolejka.get()
             rodzaj = zdarzenie[0]
@@ -5574,6 +5589,7 @@ class Sowa2:
         """Nigdy nie czeka na model: zadania idą w osobnych wątkach, więc ucho cały czas przyjmuje
         „stop”, odpowiedzi „tak/nie” i nowe polecenia."""
         self.watek_petli = threading.current_thread()
+        priorytet.wazny()
         while True:
             rodzaj, tekst, koniec_mowy, _, dlugosc, *reszta = self.teksty.get()
             proba, mowi_dalej = reszta if reszta else (None, False)

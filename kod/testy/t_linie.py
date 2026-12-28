@@ -202,6 +202,21 @@ sprawdz(silnik.wysilki, [wysilek.TRUDNY], "trudne dostaje więcej")
 odp, _ = zadanie("ogarnij to", ["pomyśl"], ["= Zrobione dobrze."])
 sprawdz((odp, silnik.wysilki, "Masz czas" in pytanie(1)), (["Zrobione dobrze."], ["medium", wysilek.TRUDNY], True), "model może sam poprosić o czas")
 
+# Suwak „Namysł” na najniższym: długie zadanie dostaje tyle, co trudne przy tym ustawieniu, a nie od razu high (27.12.2026)
+s.dziupla.u.d["namysl"] = 0.0
+kroki = [["skrót cmd+t\n"]] * 7
+zadanie("poklikaj trochę", *kroki, ["= Już."])
+sprawdz(silnik.wysilki, ["low", "medium"], "przy najniższym namyśle długie zadanie rośnie o stopień")
+zadanie("poklikaj trochę", ["pisz blad\n"], ["skrót cmd+t\n"], ["= Już."], ["OK"])
+sprawdz(silnik.wysilki, ["low", "medium"], "jedna nieudana akcja też")
+zadanie("poklikaj trochę", ["pisz blad\n"], ["pisz blad\n"], ["skrót cmd+t\n"], ["= Już."], ["OK"])
+sprawdz(silnik.wysilki, ["low", "medium", wysilek.TRUDNY], "a dwie w jednym zadaniu to już kłopot: pełny namysł")
+zadanie("ogarnij to", ["pomyśl"], ["= Zrobione dobrze."])
+sprawdz(silnik.wysilki, ["low", wysilek.TRUDNY], "i model dalej może o niego poprosić")
+s.dziupla.u.d["namysl"] = 0.25
+zadanie("poklikaj trochę", *kroki, ["= Już."])
+sprawdz(silnik.wysilki, ["medium", wysilek.TRUDNY], "przy zwykłym ustawieniu wszystko jak dotąd")
+
 # słuchanie w całej Sowie: nagranie, Astra, sprzątanie
 nagrane = []
 

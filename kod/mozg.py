@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 import linie
+import priorytet
 import siec
 import wysilek
 
@@ -149,6 +150,7 @@ class Mozg:
         self.model, self.effort, self.system = model, effort, system
         self.wysilek = self.ustawiony = effort            # jaki ma być przy następnej wiadomości i jaki silnik ma teraz
         self.podniesiony = ""                             # czemu wzrósł w tej turze
+        self.trudny = wysilek.TRUDNY                      # do ilu rośnie sam, gdy zadanie okaże się długie; zależy od suwaka „Namysł”
         self.fabryka = fabryka or self._silnik
         self.opisy = [n for n in narzedzia if n["name"] not in linie.NAZWY]  # reszta to linie tekstu
         self.narzedzia = {n["name"]: self._obsluga(n["name"]) for n in self.opisy}
@@ -175,7 +177,7 @@ class Mozg:
         self.pracuje = 0            # ile narzędzi teraz działa
         self.w_sieci: set = set()   # szukania i strony, na które silnik teraz czeka (siec.py)
         self.ruch: concurrent.futures.Future | None = None   # wątek, w którym ręce ruszyły ostatnio
-        self.watki = concurrent.futures.ThreadPoolExecutor(4, "rece")
+        self.watki = concurrent.futures.ThreadPoolExecutor(4, "rece", initializer=priorytet.wazny)
         self.znak = time.time()     # kiedy silnik ostatnio się odezwał
         self.bledy: collections.deque = collections.deque(maxlen=20)  # stderr silnika, do dziennika po awarii
         self.tury = 0               # ile razy ktoś się tu odezwał; po tym widać, czy rozmowa w międzyczasie poszła dalej
@@ -183,6 +185,7 @@ class Mozg:
         self.petla = asyncio.new_event_loop()
         self.zamek = asyncio.Lock()
         threading.Thread(target=self.petla.run_forever, name="mozg", daemon=True).start()
+        self.petla.call_soon_threadsafe(priorytet.wazny)
 
     # ---- silnik ----
     def _silnik(self, narzedzia: dict):
@@ -277,9 +280,9 @@ class Mozg:
                 self.czasy_linii.append(self.znak - od)
             self.wyniki_linii.append((nazwa, bloki, blad))
 
-    def podnies(self, powod: str):
-        if wysilek.wyzszy(self.wysilek, wysilek.TRUDNY) != self.wysilek:
-            self.wysilek, self.podniesiony = wysilek.TRUDNY, powod
+    def podnies(self, powod: str, do: str = wysilek.TRUDNY):
+        if wysilek.wyzszy(self.wysilek, do) != self.wysilek:
+            self.wysilek, self.podniesiony = do, powod
 
     async def _ustaw_wysilek(self):
         """Zmiana poziomu myślenia w trwającej rozmowie. Gdy silnik jej nie zna, zostaje dotychczasowy."""
@@ -660,7 +663,7 @@ class Mozg:
 
                 self.rece, self.linie_w_toku, self.wyniki_linii = asyncio.Lock(), [], []
                 self.na_plan, self.kolej_planu, self.na_poczatek = na_plan, asyncio.Lock(), na_poczatek
-                self.podniesiony, runda, odpowiedz, jalowe = "", 0, "", 0
+                self.podniesiony, runda, odpowiedz, jalowe, klopoty = "", 0, "", 0, 0
                 while True:
                     runda += 1
                     await self._ustaw_wysilek()
@@ -691,9 +694,10 @@ class Mozg:
                         w.blad = "To zadanie się zapętliło, więc je przerwałam."
                         break
                     if any(blad for nazwa, _, blad in wyniki if nazwa != "widget"):   # literówka we wzorze nie wymaga dłuższego namysłu
-                        self.podnies("akcja nie wyszła")
+                        klopoty += 1
+                        self.podnies("akcja nie wyszła", self.trudny if klopoty == 1 else wysilek.TRUDNY)   # jedna nietrafiona nazwa to jeszcze nic, druga już tak
                     elif runda >= wysilek.DUZO_KROKOW:
-                        self.podnies("dużo kroków")
+                        self.podnies("dużo kroków", self.trudny)
                     tresc = self.tresc_wynikow(wyniki) if wyniki else []  # wyniki linii idą jako następna wiadomość tej samej rozmowy
                     if dopowiedziane:
                         tresc += await asyncio.to_thread(dopowiedziane)

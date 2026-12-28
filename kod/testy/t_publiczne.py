@@ -106,7 +106,7 @@ def myszka(program, pole, linie_modelu, odp="nie", lista="", pod="", schowek="cd
             ek.fokus_na = None
     ek.klik = z_menu
     bylo = sowa2.dostepnosc.nazwa_pod, s.element_w_punkcie
-    sowa2.dostepnosc.nazwa_pod, s.element_w_punkcie = (pod if callable(pod) else lambda x, y: pod), lambda x, y: {"nazwa": lista, "rola": rola, "ramka": (x, y, 1, 1)} if lista else None
+    sowa2.dostepnosc.nazwa_pod, s.element_w_punkcie = (pod if callable(pod) else lambda x, y: pod if y < 300 else ""), lambda x, y: {"nazwa": lista, "rola": rola, "ramka": (x, y, 1, 1)} if lista else None
     zadanie("zrób porządek w tym folderze", ek, linie_modelu + "\n= Gotowe.", "OK", "OK", w_trakcie=odpowiada(odp))
     sowa2.dostepnosc.nazwa_pod, s.element_w_punkcie = bylo
     return ek.dziennik
@@ -118,7 +118,8 @@ for program, pole in (("Terminal", "powłoka"), ("Code", "Terminal 1, zsh")):
                                 ("klik w punkt, o którym lista mówi co innego", "klik 100 100", {"lista": "Kopiuj", "pod": "Wklej"}), ("klik w coś bez nazwy", "klik 100 100", {}),
                                 ("menu pod prawym przyciskiem", "prawy 500 720\nklik „Wklej”", {"pod": "Wklej", "menu": True}), ("menu pod prawym przyciskiem, a lista jest stara", "prawy 500 720\nklik 100 100", {"lista": "Kopiuj", "pod": "Wklej", "menu": True}),
                                 ("klik z ctrl", "klik 500 720 ctrl\nklik „Wklej”", {"pod": "Wklej", "menu": True}), ("dwuklik z ctrl po nazwie", f"dwuklik „{pole}” ctrl\nklik „Wklej”", {"pod": "Wklej", "menu": True}),
-                                ("podmenu", "prawy 500 720\nklik 300 300\nklik „Wklej”", {"lista": "Edycja", "pod": lambda x, y: "Wklej" if y < 200 else "Edycja", "menu": True}), ("menu z paska", "klik 500 720\nklik „Wklej”", {"lista": "Edycja", "rola": "AXMenuBarItem", "pod": "Wklej", "menu": True})):
+                                ("ctrl na pozycji menu", "prawy 500 720\nklik „Wklej” ctrl", {"pod": "Wklej", "menu": True}), ("prawy na pozycji menu", "prawy 500 720\nprawy „Wklej”", {"pod": "Wklej", "menu": True}),
+                                ("podmenu", "prawy 500 720\nklik 300 300\nklik „Wklej”", {"lista": "Edycja", "pod": lambda x, y: "Wklej" if y < 200 else "Edycja", "menu": True}), ("menu z paska", "klik 500 720\nklik „Wklej”", {"lista": "Edycja", "rola": "AXMenuBarItem", "pod": lambda x, y: "Wklej" if y < 300 else "Edycja", "menu": True})):
         zrobione = myszka(program, pole, linie_modelu, **k)
         sprawdz(PYTANIA, [CALE + (" Nie widzę, czy coś w tej linii już stoi." if k.get("menu") else "")], f"{program}, {co}: pyta raz i widać całe polecenie")
         sprawdz([w for w in zrobione if "Wklej" in str(w[1])], [], f"{program}, {co}: bez zgody nic nie wkleja")

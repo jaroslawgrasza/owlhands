@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
+import priorytet
 import slowa_ucha
 
 PROBKOWANIE = 16000
@@ -279,6 +280,7 @@ class Rozpoznawanie:
         self.uzyte = time.time()
         self.petla = asyncio.new_event_loop()
         threading.Thread(target=self.petla.run_forever, name="soniox", daemon=True).start()
+        self.petla.call_soon_threadsafe(priorytet.wazny)
         asyncio.run_coroutine_threadsafe(self._pilnuj_zapasu(), self.petla)
 
     def zacznij(self, gwar: bool = False) -> Wypowiedz:
@@ -758,6 +760,7 @@ def sluchaj(wyjscie, wyciszenie_do, wyciszony, dosc=None, strojenie=None, slowa=
     import sounddevice as sd
 
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C obsługuje program główny i to on zamyka ucho
+    priorytet.wazny()
     rozp = Rozpoznawanie(ze_wspolnej(slowa)) if slowa is not None else Rozpoznawanie()
     mikrofon = Mikrofon(wyciszony, otworz_mikrofon(sd), lambda slucha: wyjscie.put(("mikrofon", slucha)))
     przetwarzaj(mikrofon.blok, wyjscie, wyciszenie_do, rozp, cisza_konca_s, dosc, strojenie)

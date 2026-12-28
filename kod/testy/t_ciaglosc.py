@@ -233,7 +233,15 @@ sprawdz(["tryb auto jest włączony" in nowa.dostala(i) for i in (1, 2)], [True,
 s.dziupla.u.d["auto"] = False
 
 # ---- granice i wyłącznik ----
-sprawdz(s.rozmowa_najwiecej(), 160_000, "z ciągłością rozmowę zwijamy w trakcie pracy dopiero w ostateczności")
+# po długim zadaniu (27.12.2026: 226 tysięcy) nie ucina rozmowy bez notatki, tylko przechodzi do krótszej w pierwszej wolnej chwili
+stara, nowa = Rozmowa("= Dema gotowe.", "Zostało ostatnie, dziesiąte.", tokeny=226_000), Rozmowa("OK", "= Robię.", tokeny=15_000)
+ustaw(stara, nowa)
+c.nie_wczesniej = 0
+powiedz("nagraj dema")
+sprawdz((stara.rozlaczona, s.mozg.tokeny), (False, 226_015), "długie zadanie się skończyło, a rozmowa trwa dalej")
+cicho()
+sprawdz((c.przenies(), stara.rozlaczona, "Zostało ostatnie" in nowa.dostala(0)), (True, True, True), "w wolnej chwili przechodzi do krótszej i nie gubi wątku")
+sprawdz(s.rozmowa_najwiecej(), 300_000, "z ciągłością rozmowę zwijamy w trakcie pracy dopiero w ostateczności")
 s.ciaglosc = None
 sprawdz(s.rozmowa_najwiecej(), 120_000, "SOWA_CIAGLOSC=0: jak dotąd")
 print("BŁĘDY:", BLEDY or "brak")

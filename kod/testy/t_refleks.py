@@ -636,6 +636,11 @@ for slowo, poszlo in (("Tak.", True), ("Nie.", False)):
     pyt = next((d["tekst"].replace("\xa0", " ") for n, d in s.ekran if n == "pyta"), "")
     sprawdz(pyt.startswith("Mogę kupić bilet za 120 zł"), f"zakup w refleksie pyta przed startem ({slowo})", s.ekran)
     sprawdz(bool([x for x in RUCHY if x["co"] == "mysz"]) is poszlo and m.wyniki[0][1] is not poszlo, f"i „{slowo}” decyduje", (RUCHY, m.wyniki))
+
+# 27.12.2026, 22:41: po tym wyniku użytkownik zobaczył drugi raz „Już mierzę” i musiał zapytać „No i jak?”
+nowy([[ref(opis="Mierzę", obszar=OBSZAR, podglad_s=3, program='while patrz().t < 4:\n    pass\nkoniec("puls 80")')], [koniec("Już mierzę, nie ruszaj się."), ref(co="czekaj")], [("tekst", "Tętno masz około 80.")]])
+powiedz("Sowa, zmierz mi puls.")
+sprawdz(odpowiedzi()[-1:] == ["Tętno masz około 80."], "„Już mierzę” przed czekaniem na program nie zastępuje wyniku", (odpowiedzi(), m.wyniki))
 swiat()
 s.refleks.zamknij()
 

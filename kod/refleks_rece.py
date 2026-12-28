@@ -198,6 +198,8 @@ class Program:
         return b[9] / 1e6 if ctypes.CDLL(None).proc_pid_rusage(self.proces.pid, 2, b) == 0 else 0.0   # ri_phys_footprint
 
     def zabij(self) -> str:
+        if self.bledy.closed:    # już zabity: drugi raz zamknąłby cudze pliki o tych samych numerach, a wyjątek przerywał resztę sprzątania (3 razy w refleks.log)
+            return ""
         with contextlib.suppress(OSError):
             self.proces.kill()
         self.proces.wait()

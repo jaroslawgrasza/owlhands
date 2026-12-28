@@ -31,8 +31,12 @@ def punkty(polecenie: str) -> int:
 
 def ocen(polecenie: str, zwykly: str = ZWYKLY) -> str:
     """zwykly: ile myśli nad prostym, z suwaka „Namysł”. Trudne dostaje więcej niż proste, a nigdy mniej, niż ustawił użytkownik."""
-    if punkty(polecenie) < 2:
-        return zwykly
+    return zwykly if punkty(polecenie) < 2 else trudny(zwykly)
+
+
+def trudny(zwykly: str) -> str:
+    """Ile dostaje trudne przy tym ustawieniu suwaka. Tyle samo ma dostać zadanie, które okazało się długie: przy „Namyśle” na najniższym skakało dotąd od razu o dwa
+    stopnie, na high, a to ok. 0,4 s na każdy z kilkudziesięciu kroków i ta sama trafność (pomiar z 27.12.2026)."""
     return ZWYKLY if zwykly == KOLEJNOSC[0] else wyzszy(zwykly, TRUDNY)
 
 

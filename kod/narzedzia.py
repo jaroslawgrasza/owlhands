@@ -170,6 +170,8 @@ class Wykonawca:
             self.sowa.pokaz("celuje")
         if z.stop.is_set():
             raise Przerwano
+        if blad or nazwa not in BEZ_ZRZUTU | linie.CICHE | {"zakoncz", "umiem"}:
+            self.sowa.nie_koniec(z, nowe=nazwa == "refleks")
         if miejsce.ostatnie():
             bloki += self.sowa.dodatki_tury(z, self.pulpit, self.akcje)
         if z.sprawdza is not None and (czyta or any(b["type"] == "image" for b in bloki)) and not self.sowa.czekanie.wolno(z.sprawdza):   # w trakcie patrzenia ktoś otworzył hasła albo bank

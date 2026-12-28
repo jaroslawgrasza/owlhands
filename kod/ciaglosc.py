@@ -15,7 +15,10 @@ DLUGA, DLUGA_O = 72_000, 20_000       # od tylu tokenów i o tyle dłuższa od �
 SREDNIA, SREDNIA_O = 40_000, 10_000   # to samo, zanim silnik i tak zapomni ją z pamięci podręcznej
 CHWILA_S = 8
 ZAPAS_S = 10                          # tyle przed końcem pamięci podręcznej już na nią nie liczymy
-NAJWIECEJ = 160_000                   # tyle ma prawo urosnąć, gdy wolna chwila nie przychodzi
+# Tyle ma prawo urosnąć, gdy wolna chwila nie przychodzi. Potem zaczyna od zera i bez notatki, więc granica stoi wysoko: okno modelu ma milion, a długość nie spowalnia
+# odpowiedzi (pomiar z 27.12.2026: pierwsza akcja po 2,7 s przy 144-210 tysiącach tokenów i po 2,8 s przy 35-102). Przy 160 000 dwa długie zadania
+# tego wieczoru skończyły się ucięciem wątku.
+NAJWIECEJ = 300_000
 PO_NIEPOWODZENIU_S = 60
 
 PROSBA = """[Program: ta rozmowa zrobiła się długa, więc zaraz zamienię ją na nową, krótszą. Nowa będzie znała listę poleceń tej sesji i Twoje \

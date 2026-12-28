@@ -651,12 +651,17 @@ class Warsztat:
 
     def _schowaj(self, pid: int, wid: int):
         x, y, najwiecej = self._miejsce
+        od = time.time()
         for _ in range(40):  # okno bywa na liście systemu, zanim program zacznie o nim mówić
             if tlo.postaw(pid, wid, x, y, najwiecej, 0.25):
                 break
             time.sleep(0.02)
         tlo.odkryj(pid)
         tlo.postaw(pid, wid, x, y, najwiecej)
+        if (trwalo := time.time() - od) > 2:   # 27.12.2026 o 22:34 trzy filmy w QuickTime otwierały się po 8-11 s, choć obraz był po 0,3 s: ten wiersz w agenci.log powie, na co czekało
+            with contextlib.suppress(tlo.BrakOkna):
+                print(f"okno {wid} (program {pid}) stawało {trwalo:.1f} s: miało na {x:.0f},{y:.0f}, stoi {tuple(round(v) for v in tlo.ramka_okna(wid))}, "
+                      f"program {'je zna' if tlo.okno_ax(pid, wid) is not None else 'go nie zna'}", file=sys.stderr, flush=True)
 
     # ---- okna, których użytkownik nie widzi ----
     def _pozycz(self, pid: int):
@@ -1079,7 +1084,7 @@ class Warsztat:
             cele = [c for c in (*cele, inaczej.strip()[:200] if rola not in WIERSZE else "", str(krok.get("opis") or "")) if c]
         self.o_co = {"cele": cele if any(cele) else [], "calosc": tresc, "enter": klawisz in (RETURN, SPACJA), "wazny": bool(krok.get("wazny"))}
         if W_CIEMNO in pytanie and punkt:
-            self.o_co |= {"obraz": self._miejsce(o, punkt), "opis": str(krok.get("opis") or "")}
+            self.o_co |= {"obraz": self._obraz_miejsca(o, punkt), "opis": str(krok.get("opis") or "")}
         return pytanie
 
     def _uruchomi(self, o: Okno, e: dict | None, punkt, rola: str) -> bool:
@@ -1118,7 +1123,7 @@ class Warsztat:
                 break
         return rola, nazwa
 
-    def _miejsce(self, o: Okno, punkt: tuple[float, float]) -> str:
+    def _obraz_miejsca(self, o: Okno, punkt: tuple[float, float]) -> str:
         """Kawałek zrzutu z czerwonym kółkiem tam, gdzie trafi klik: tylko z niego sędzia trybu auto dowie się, co to jest. Zrzut jest świeży, bo od tego,
         na który patrzył agent, w oknie mogło stanąć co innego. Bez obrazu: pusty napis, więc pyta człowieka."""
         self._pod_klikiem = None

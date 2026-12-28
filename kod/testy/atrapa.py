@@ -75,7 +75,7 @@ class Mozg:
         self.zamek, self.scenariusz, self.wyslane, self.wyniki, self.przerwan = threading.Lock(), [], [], [], 0
         self.numer_wiadomosci, self.dalej = 0, False
 
-    def podnies(self, powod): self.wysilek, self.podniesiony = "high", powod
+    def podnies(self, powod, do="high"): self.wysilek, self.podniesiony = do, powod
     def przygotuj(self): pass
     def nowa_rozmowa(self): self.swieza = True
     def zamknij(self): pass
