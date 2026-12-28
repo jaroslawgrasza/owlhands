@@ -1,6 +1,8 @@
 """Czy ktoś siedzi przy Macu, i co Sowa pokazała, gdy nikogo przy nim nie było."""
 import threading
 
+from jezyk import t
+
 NIE_MA_GO_S = 60.0        # tyle bez klawisza, kliku i przewinięcia: mógł odejść od Maca, więc po powrocie usłyszy to jeszcze raz
 WROCIL_S = 5.0
 NARAZ = 3                 # tyle najwyżej naraz po powrocie: reszta jest w rozmowie, można o nią zapytać
@@ -35,4 +37,4 @@ class Przegapione:
         with self.zamek:
             teksty, self.teksty = self.teksty, []
         reszta = len(teksty) - NARAZ
-        return "Gdy Cię nie było: " + " ".join(teksty[-NARAZ:]) + (f" I jeszcze {reszta}." if reszta > 0 else "")
+        return t("Gdy Cię nie było: {wiesci}", wiesci=" ".join(teksty[-NARAZ:])) + (" " + t("I jeszcze {ile}.", ile=reszta) if reszta > 0 else "")

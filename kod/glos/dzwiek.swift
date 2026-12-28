@@ -60,7 +60,7 @@ final class Dzwiek: @unchecked Sendable {
             silnik.connect(silnik.mainMixerNode, to: silnik.outputNode, format: wyj)
         }
         guard format.sampleRate > 0, format.channelCount > 0, let jeden = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1),
-              let zamiana = AVAudioConverter(from: jeden, to: Self.doOmnio) else { throw Blad("nie widzę mikrofonu") }
+              let zamiana = AVAudioConverter(from: jeden, to: Self.doOmnio) else { throw Blad(tr("nie widzę mikrofonu")) }
         mikrofon.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate * 0.06), format: format) { [weak self] b, _ in self?.odbierz(b, jeden, zamiana) }
         pilnuje = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: silnik, queue: .main) { [weak self] _ in self?.zmiana() }
         silnik.prepare()
@@ -97,9 +97,9 @@ final class Dzwiek: @unchecked Sendable {
 
     private func odNowa() {
         starty = starty.filter { teraz - $0 < 10 } + [teraz]
-        guard starty.count <= 5 else { return naBlad("urządzenie dźwiękowe ciągle się zmienia") }
+        guard starty.count <= 5 else { return naBlad(tr("urządzenie dźwiękowe ciągle się zmienia")) }
         wylacz()
-        do { try wlacz() } catch { return naBlad((error as? Blad)?.opis ?? "mikrofon nie chce się włączyć") }
+        do { try wlacz() } catch { return naBlad((error as? Blad)?.opis ?? tr("mikrofon nie chce się włączyć")) }
         naGotowe()                                 // na nowym urządzeniu usuwanie echa mogło ruszyć albo przestać działać
     }
 

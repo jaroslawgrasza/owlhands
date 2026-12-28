@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal, Required, TypedDict
@@ -36,6 +37,7 @@ import siec
 import skroty
 import tablica
 import zwinnosc
+from jezyk import godzina, odmien, t, wg
 
 NAZWY = {"pokaz_widget", "aplikacja_w_notchu"}
 OBRAZKI = (".png", ".jpg", ".jpeg", ".webp", ".heic", ".gif", ".tiff", ".bmp", ".avif")
@@ -177,20 +179,20 @@ def pobierz_obrazek(adres: str, katalog: Path) -> Path:
 
 # ---------- plik upuszczony na Sowę ----------
 def czynnosci(sciezki: list[Path]) -> list[str]:
-    """Trzy rzeczy, o które najczęściej prosi się przy takim pliku. Czwartą zawsze można powiedzieć."""
+    """Trzy rzeczy, o które najczęściej prosi się przy takim pliku. Czwartą zawsze można powiedzieć. Napis na przycisku jest zarazem poleceniem dla Sowy."""
     if len(sciezki) > 1:
-        return ["Co to jest", "Porównaj", "Podsumuj"]
+        return [t("Co to jest"), t("Porównaj"), t("Podsumuj")]
     s = sciezki[0]
     if s.is_dir() and not s.suffix:
-        return ["Co tu jest", "Co zajmuje miejsce"]
+        return [t("Co tu jest"), t("Co zajmuje miejsce")]
     k = s.suffix.lower()
     if k in OBRAZKI:
-        return ["Co to jest", "Przepisz tekst"]
+        return [t("Co to jest"), t("Przepisz tekst")]
     if k in DZWIEKI:
-        return ["Streść nagranie", "Przepisz słowa"]
+        return [t("Streść nagranie"), t("Przepisz słowa")]
     if k in (".csv", ".tsv", ".xlsx", ".numbers"):
-        return ["Podsumuj", "Zrób wykres"]
-    return ["Streść", "Wyjaśnij", "Przetłumacz"]
+        return [t("Podsumuj"), t("Zrób wykres")]
+    return [t("Streść"), t("Wyjaśnij"), t("Przetłumacz")]
 
 
 def tresc_pliku(s: Path) -> str:
@@ -230,9 +232,29 @@ def do_schowka(tekst: str):
     schowek.setString_forType_(tekst, NSPasteboardTypeString)
 
 
+I = wg(pl=" i ", en=" and ", es=" y ")
+CYTAT = wg(pl="„{}”", en="“{}”", es="«{}»")
+RODZAJE = ("minutnik", "wykres", "lista", "zdjecia", "karta")
+
+
 def w_pytaniu(serwisy: list[str]) -> list[str]:
     """Te, które zmieszczą się w pytaniu na notchu w całości: zgoda dotyczy tylko tego, co użytkownik przeczytał."""
-    return next(p for ile in range(min(W_PYTANIU, len(serwisy)), -1, -1) if len(" i ".join(p := serwisy[:ile])) <= PYTANIE_ZN)
+    return next(p for ile in range(min(W_PYTANIU, len(serwisy)), -1, -1) if len(I.join(p := serwisy[:ile])) <= PYTANIE_ZN)
+
+
+# Przyciski, które program wykonuje sam. Polskie słowa są umówione z modelem (tablica.py), a obok stoją te, którymi podpisałby przycisk w języku użytkownika.
+MINUTNIK = re.compile(r"(?i:minutnik" + wg(pl="", en="|timer", es="|temporizador") + r")\s+(.+)")
+KOPIUJ = re.compile(r"(?i:kopiuj" + wg(pl="", en="|copy", es="|copiar?") + r")\s*:?\s+(.+)", re.S)
+OTWORZ = re.compile(r"(?i:otw[óo]rz" + wg(pl="", en="|open", es="|abr(?:e|ir)") + r")\s+(https?://\S+)", re.I)
+
+
+def w_jezyku(*zmiany: tuple[str, str, str]):
+    """Opis narzędzia to docstring, więc nie może być wyrażeniem. Tu, zanim przeczyta go beta_tool, wchodzą w niego język i przykłady tego, co zobaczy człowiek."""
+    def zmien(f):
+        for pl, en, es in zmiany:
+            f.__doc__ = f.__doc__.replace(pl, wg(pl=pl, en=en, es=es))
+        return f
+    return zmien
 
 
 def otworz_strone(adres: str):
@@ -303,7 +325,8 @@ class Widgety:
                 continue
             gotowe = m["gotowe"]
             if po > MINUTNIK_SPOZNIONY_S:   # dzwoni teraz, ale to nie jest pora, na którą ktoś go nastawił
-                gotowe = f"{gotowe or (m['tytul'] + ': gotowe.' if m['tytul'] else 'Czas minął.')} Minutnik miał zadzwonić o {time.strftime('%-H:%M', time.localtime(m['koniec']))}."
+                gotowe = gotowe or (t("{tytul}: gotowe.", tytul=m["tytul"]) if m["tytul"] else t("Czas minął."))
+                gotowe += " " + t("Minutnik miał zadzwonić o {godzina}.", godzina=godzina(datetime.fromtimestamp(m["koniec"])))
             self.pokaz("minutnik", tytul=m["tytul"], sekundy=max(1, round(-po)), gotowe=gotowe, schowana=True)
         if self.z_dysku:
             self.z_dysku = []
@@ -353,34 +376,34 @@ class Widgety:
     # ---- co kliknięto ----
     def zdarzenie(self, zd: dict) -> bool:
         """False: to nie do widgetów."""
-        t, nr = zd.get("t"), zd.get("nr")
+        co, nr = zd.get("t"), zd.get("nr")
         nr = nr if isinstance(nr, int) else 0
-        if t == "widget":
+        if co == "widget":
             self.kliknieto(nr, zd)
-        elif t == "minutnik":
+        elif co == "minutnik":
             tytul = str(zd.get("tytul") or "")
             self.po_minutniku(nr)
             if nr in self.pokazane and not zd.get("pod"):   # skończony sam wraca na wierzch; gdy coś tam wisi („pod”), notch mówi o nim tylko w stopce
                 self.na_wierzchu = nr
             self.opowiedz(nr, f"[Program: minutnik{f' „{tytul}”' if tytul else ''} właśnie skończył odliczać, użytkownik to widzi.]")
-            self.sowa.na_glos.wiadomosc(f"Minął czas{f': {tytul}' if tytul else ''}.")
-        elif t == "minutnik_zostalo":   # „+1 min”
+            self.sowa.na_glos.wiadomosc(t("Minął czas: {tytul}.", tytul=tytul) if tytul else t("Minął czas."))
+        elif co == "minutnik_zostalo":   # „+1 min”
             if nr in self.pokazane and isinstance(zd.get("sekundy"), (int, float)):
                 self.pokazane[nr].update(od=time.time(), sekundy=zd["sekundy"], koniec=False)
                 self._zapisz_minutniki()
-        elif t == "plik":
+        elif co == "plik":
             self.upuszczono([Path(p) for p in zd.get("sciezki") or [] if isinstance(p, str)])
-        elif t == "popros":
+        elif co == "popros":
             a = self.zywe.get(nr)
             tekst = " ".join(str(zd.get("tekst") or "").split())[:400]
             if a is not None and tekst:
                 self.polecenie(a.tytul or a.nazwa, tekst)
-        elif t in ("aplikacja_gotowa", "aplikacja_blad", "aplikacja_stan", "aplikacja_koniec"):
-            self.z_aplikacji(t, nr, zd)
-        elif t in ("tablica_stan", "tablica_blad"):
+        elif co in ("aplikacja_gotowa", "aplikacja_blad", "aplikacja_stan", "aplikacja_koniec"):
+            self.z_aplikacji(co, nr, zd)
+        elif co in ("tablica_stan", "tablica_blad"):
             if (tab := self.pokazane.get(nr, {}).get("tablica")) is None:
                 return True
-            if t == "tablica_blad":
+            if co == "tablica_blad":
                 self._zly_wzor(tab, str(zd.get("blad"))[:300], str(zd.get("wzor"))[:300])
             else:
                 stan, odhaczone, zostaje = (zd.get(k) or puste for k, puste in (("stan", {}), ("odhaczone", []), ("zostaje", [])))
@@ -413,16 +436,16 @@ class Widgety:
 
     def z_przycisku(self, tytul: str, co: str):
         """Minutnik, schowek i strona nie potrzebują modelu, więc dzieją się od razu po kliknięciu. Resztę robi Sowa, jak po zwykłym zdaniu."""
-        if (m := re.fullmatch(r"(?i:minutnik)\s+(.+)", co)) and (t := tablica.minutnik(m[1])) and self.minutnik(*t):
+        if (m := MINUTNIK.fullmatch(co)) and (nastaw := tablica.minutnik(m[1])) and self.minutnik(*nastaw):
             print(f"  [widget „{tytul}”] {co}")
             self.opowiedz(self.numer, f"[Program: użytkownik włączył przyciskiem w widgecie: {co}. Już odlicza.]")
-        elif m := re.fullmatch(r"(?is:kopiuj)\s*:?\s+(.+)", co, re.S):
+        elif m := KOPIUJ.fullmatch(co):
             tekst = m[1].replace("\\n", "\n")
-            do_schowka(c[1] if (c := re.fullmatch("[„“\"]([^„“”\"]*)[”“\"]", tekst)) else tekst)
+            do_schowka(c[1] if (c := re.fullmatch("[„“«\"]([^„“”«»\"]*)[”“»\"]", tekst)) else tekst)
             print(f"  [widget „{tytul}”] skopiowane")
             if self.sowa.jawne is None:   # schowka nie widać, więc bez słowa nie wiadomo, czy się udało
-                self.sowa.pokaz("odpowiedz", tekst="Skopiowane.")
-        elif (m := re.fullmatch(r"(?i:otw[óo]rz)\s+(https?://\S+)", co, re.I)) and (adres := skroty.adres(m[1])) and not (skroty.grozny_adres(adres) or self.sowa.siec.obcy(adres, "")):
+                self.sowa.pokaz("odpowiedz", tekst=t("Skopiowane."))
+        elif (m := OTWORZ.fullmatch(co)) and (adres := skroty.adres(m[1])) and not (skroty.grozny_adres(adres) or self.sowa.siec.obcy(adres, "")):
             otworz_strone(adres)   # inny adres idzie niżej, jak polecenie: napis na przycisku nie mówi, dokąd prowadzi, więc Sowa najpierw go pokaże i zapyta
             print(f"  [widget „{tytul}”] {co}")
         elif co:
@@ -459,7 +482,7 @@ class Widgety:
         obce = [h for h in d["adresy"] if h not in zgody and not siec.Siec.zaufany(skroty.serwis(f"https://{h}"), z.wlasne_slowa())]
         if obce != w_pytaniu(obce):
             raise ValueError(f"Za dużo obcych serwerów naraz: najwyżej {W_PYTANIU}, o krótkich nazwach.")
-        if obce and not self._pozwala(z, "aplikacja_w_notchu", f"Pozwolić aplikacji „{zwinnosc.napis(d['nazwa'], 40)}” łączyć się z {' i '.join(obce)}?"):
+        if obce and not self._pozwala(z, "aplikacja_w_notchu", t("Pozwolić aplikacji „{nazwa}” łączyć się z {serwery}?", nazwa=zwinnosc.napis(d["nazwa"], 40), serwery=I.join(obce))):
             raise ValueError(f"Użytkownik nie pozwolił łączyć się z {' i '.join(obce)}. Nie obchodź tego: aplikacja może działać bez internetu albo z danymi wpisanymi w kod.")
         return {**d, "zgody": list(d["adresy"])}
 
@@ -499,11 +522,11 @@ class Widgety:
     def _wolno(self, z) -> bool:
         return self.sowa.zadanie is z and not z.stop.is_set()
 
-    def _pokazana(self, z, linia: str):
-        """Do przebiegu sesji idzie sama linia: nowa rozmowa zobaczy z niej, co jest w widgecie."""
+    def _pokazana(self, z, linia: str, po_ludzku: str = ""):
+        """Do przebiegu sesji idzie sama linia: nowa rozmowa zobaczy z niej, co jest w widgecie. po_ludzku: to samo na listę zrobionych rzeczy, którą człowiek czyta w telefonie."""
         z.zapisz(f"    {linia}" + ("" if z.widget else f"   ({time.time() - z.koniec_mowy:.2f} s od końca mowy)"))
         z.widget = True
-        z.akcje.append(linia)
+        z.akcje.append(po_ludzku.strip() or linia)
 
     def _nowa_tablica(self, tytul: str) -> "tablica.Tablica":
         nr = self.pokaz("tablica", tytul=tytul, wiersze=[], pisze=True)
@@ -545,12 +568,12 @@ class Widgety:
         except ValueError as uwaga:
             p.uwagi.append(str(uwaga))
             return
-        self._pokazana(z, f"ustaw {nazwa} = {tablica.slownie(wartosc)}")
+        self._pokazana(z, f"ustaw {nazwa} = {tablica.slownie(wartosc)}", t("ustaw {co} = {wartosc}", co=nazwa, wartosc=tablica.slownie(wartosc)))
         self.sowa.pokaz("tablica", nr=tab.nr, ustaw={nazwa: wartosc})
 
     def _linia_minutnik(self, z, p: Pisanie, dane: dict):
         if self.minutnik(**dane):
-            self._pokazana(z, f"minutnik {dane['sekundy']} s {dane['tytul']}".strip())
+            self._pokazana(z, f"minutnik {dane['sekundy']} s {dane['tytul']}".strip(), t("minutnik {ile} s {tytul}", ile=dane["sekundy"], tytul=dane["tytul"]))
         else:
             p.uwagi.append("Minutnik odlicza od sekundy do doby.")
 
@@ -577,7 +600,7 @@ class Widgety:
             p.uwagi.append(f"Tych zdjęć nie da się pokazać. {' '.join(dane['bledy'])}")
             return
         nr = self.pokaz("zdjecia", zdjecia=dane["zdjecia"])
-        self._pokazana(z, f"zdjęcia ({len(dane['zdjecia'])})")
+        self._pokazana(z, f"zdjęcia ({len(dane['zdjecia'])})", t("zdjęcia ({ile})", ile=len(dane["zdjecia"])))
         if dane["bledy"]:
             self.opowiedz(-nr, f"[Program: pokazane bez tych: {' '.join(dane['bledy'])}]")
 
@@ -674,7 +697,7 @@ class Widgety:
                 self.schowaj()
             elif p.uwagi and tab is not None and tab.nr == self.na_wierzchu:
                 self.opowiedz(-tab.nr, f"[Program: {tab.gdzie} coś jest nie tak. {' '.join(dict.fromkeys(p.uwagi))}]")
-        return "Nie udało mi się tego pokazać." if p.byly and not z.widget and odpowiedz == POKAZUJE else odpowiedz
+        return t("Nie udało mi się tego pokazać.") if p.byly and not z.widget and odpowiedz == POKAZUJE else odpowiedz
 
     # ---- plik ----
     def upuszczono(self, sciezki: list[Path]):
@@ -683,7 +706,7 @@ class Widgety:
             return
         self.upuszczone = (time.time(), sciezki)
         ile = len(sciezki)
-        tytul = sciezki[0].name if ile == 1 else f"{ile} {'pliki' if ile % 10 in (2, 3, 4) and ile % 100 not in (12, 13, 14) else 'plików'}"
+        tytul = sciezki[0].name if ile == 1 else f"{ile} {odmien(ile, pl=('plik', 'pliki', 'plików'), en=('file', 'files'), es=('archivo', 'archivos'))}"
         print(f"  (upuszczone na Owlhands: {', '.join(s.name for s in sciezki)})")
         self.pokaz("plik", sciezka=str(sciezki[0]), tytul=tytul, czynnosci=czynnosci(sciezki))
 
@@ -839,11 +862,13 @@ class Widgety:
 
         def pokazane(co: str, tekst: str = "Pokazane, użytkownik już to widzi. Zakończ samym „Pokazuję.”, chyba że masz do powiedzenia coś, czego tam nie widać."):
             z.widget = True
-            z.akcje.append(f"Pokazuję w notchu: {co}")
+            z.akcje.append(t("Pokazuję w notchu: {co}", co=co))
             z.zapisz(f"    widget: {co}")
             return tekst
 
         @beta_tool
+        @w_jezyku(("„Makaron gotowy.”", "“The pasta is ready.”", "«La pasta está lista.»"), ("„pn” albo „15.12”", "“Mon” albo “Dec 15”", "«lun» albo «15/12»"), ("np. „zł”", "np. “$”", "np. «€»"),
+                  ("„Przełóż na jutro”", "“Move it to tomorrow”", "«Pásalo a mañana»"))
         def pokaz_widget(rodzaj: Literal["minutnik", "wykres", "lista", "zdjecia", "karta"], tytul: str = "", sekundy: float = 0, gotowe: str = "", punkty: list[Punkt] | None = None,
                          jednostka: str = "", pozycje: list[Pozycja] | None = None, zdjecia: list[Obrazek] | None = None, wiersze: list[Wiersz] | None = None,
                          przyciski: list[str] | None = None) -> str:
@@ -883,15 +908,17 @@ class Widgety:
                     raise zle("Nie ma czego pokazać. " + (" ".join(bledy) or "Podaj zdjecia."))
                 self.pokaz("zdjecia", zdjecia=gotowe_zdjecia)
                 if bledy:
-                    return pokazane(f"zdjęcia ({len(gotowe_zdjecia)})", f"Pokazane, ale bez tych: {' '.join(bledy)}")
-                return pokazane(f"zdjęcia ({len(gotowe_zdjecia)})")
+                    return pokazane(t("zdjęcia ({ile})", ile=len(gotowe_zdjecia)), f"Pokazane, ale bez tych: {' '.join(bledy)}")
+                return pokazane(t("zdjęcia ({ile})", ile=len(gotowe_zdjecia)))
             else:
                 if not wiersze:
                     raise zle("Karta jest pusta: podaj wiersze.")
                 self.pokaz("karta", tytul=tytul, wiersze=[{k: v for k, v in w.items() if v is not None} for w in wiersze[:8]], przyciski=[{"napis": p} for p in (przyciski or [])[:3]])
-            return pokazane(f"{rodzaj}{f' „{tytul}”' if tytul else ''}")
+            return pokazane(t(rodzaj) + (" " + CYTAT.format(tytul) if tytul else ""))  # t: RODZAJE
 
         @beta_tool
+        @w_jezyku(("Krótko, po polsku,", "Krótko, po angielsku,", "Krótko, po hiszpańsku,"), ("liczba(x, miejsca) po polsku", "liczba(x, miejsca) po angielsku", "liczba(x, miejsca) po hiszpańsku"),
+                  ('"Losuj"', '"Roll"', '"Tirar"'), ('"pn"', '"Mon"', '"lun"'))
         def aplikacja_w_notchu(co: Literal["nowa", "otworz", "powiedz", "zamknij", "usun", "lista"], nazwa: str = "", tytul: str = "", kod: str = "", dane: str = "",
                                adresy: list[str] | None = None, szeroka: bool = False) -> str:
             """Mini aplikacja, którą piszesz sama na tę jedną okazję i która żyje w notchu: kalkulator napiwku, gra, licznik wody, metronom, plan nauki, kurs waluty na żywo,
@@ -948,11 +975,11 @@ class Widgety:
                     raise zle(f"Aplikacja nie ruszyła: {jak.get('blad')}. Popraw kod i pokaż ją jeszcze raz.")
                 self._zapisz(folder, opis={**d, "zyje": True}, kod=kod)
                 uwagi = [str(u) for u in jak.get("uwagi") or []] if isinstance(jak.get("uwagi"), list) else [str(jak["uwagi"])] if jak.get("uwagi") else []
-                return pokazane(f"aplikacja „{nazwa}”", "Działa w notchu i użytkownik ją widzi." + (f" Uwagi: {' '.join(uwagi)}" if uwagi else " Zakończ samym „Pokazuję.”."))
+                return pokazane(t("aplikacja „{nazwa}”", nazwa=nazwa), "Działa w notchu i użytkownik ją widzi." + (f" Uwagi: {' '.join(uwagi)}" if uwagi else " Zakończ samym „Pokazuję.”."))
             if co == "otworz" and zywa is not None:
                 self.na_wierzchu = zywa.nr
                 s.pokaz("aplikacja", nr=zywa.nr, pokaz=True)
-                return pokazane(f"aplikacja „{zywa.nazwa}”")
+                return pokazane(t("aplikacja „{nazwa}”", nazwa=zywa.nazwa))
             if co == "otworz":
                 if (d := self._wczytaj(folder)) is None:
                     raise zle(f"Nie ma takiej aplikacji. {self.spis()}")
@@ -967,7 +994,7 @@ class Widgety:
                     self.zywe.pop(a.nr, None)
                     raise zle(f"Aplikacja nie ruszyła: {jak.get('blad')}. Jej kod:\n{d['kod']}")
                 self._zyje(a, True)
-                return pokazane(f"aplikacja „{d['nazwa']}”")
+                return pokazane(t("aplikacja „{nazwa}”", nazwa=d["nazwa"]))
             if co == "usun":
                 if not folder.is_dir():
                     raise zle(f"Nie ma takiej aplikacji. {self.spis()}")
@@ -976,8 +1003,8 @@ class Widgety:
                 # przez chwilę da się to cofnąć: folder znika dopiero wtedy, gdy nikt nie zaprotestuje
                 kosz = folder.with_name(f".{folder.name}-{time.time_ns()}")
                 folder.rename(kosz)
-                s.dziupla.cofnij(f"Usunęłam „{nazwa}”", lambda: None if folder.exists() else kosz.rename(folder), po=lambda: shutil.rmtree(kosz, ignore_errors=True),
-                                 potem="Wróciła.", opis=f"cofnął usunięcie mini aplikacji „{nazwa}”: ma ją z powrotem")
+                s.dziupla.cofnij(t("Usunęłam „{nazwa}”", nazwa=nazwa), lambda: None if folder.exists() else kosz.rename(folder), po=lambda: shutil.rmtree(kosz, ignore_errors=True),
+                                 potem=t("Wróciła."), opis=f"cofnął usunięcie mini aplikacji „{nazwa}”: ma ją z powrotem")
                 return "Usunięta. Użytkownik może to przez chwilę cofnąć w notchu."
             if zywa is None:
                 raise zle(f"Ta aplikacja teraz nie działa. {self.spis()}")
@@ -1012,7 +1039,7 @@ class Widgety:
                 except ValueError as b:
                     odpadly[zrodlo] = str(b)
         o_co = w_pytaniu(list(dict.fromkeys(obce.values()))) if pyta else []
-        zgoda = o_co and self._pozwala(z, "pokaz_widget", f"Pobrać zdjęcia z {' i '.join(o_co)}?")
+        zgoda = o_co and self._pozwala(z, "pokaz_widget", t("Pobrać zdjęcia z {serwisy}?", serwisy=I.join(o_co)))
         for zrodlo, serwis in obce.items():
             if not (zgoda and serwis in o_co):
                 odpadly[zrodlo] = (f"użytkownik nie pozwolił pobierać z {serwis}" if serwis in o_co else

@@ -16,6 +16,9 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
+import jezyk
+from jezyk import t
+
 TU = Path(__file__).parent
 NAJWIECEJ = 4  # agentów pracujących naraz
 PRACUJE = ("pracuje", "pyta")
@@ -24,7 +27,7 @@ PO_PRACY = ("gotowe", "czuwa")   # czuwa: oddał wynik, ale czeka jeszcze na co�
 CZUWA_S = 10 * 60   # tyle następny w kolejce czeka, czy ten, kto czuwa, nie odda jeszcze lepszego wyniku
 PAMIETA, PAMIETA_S = 20, 14 * 86400   # tylu ostatnich agentów i tak długo zna Sowa po restarcie
 PRZERWANE_S = 12 * 3600               # o pracy przerwanej dawniej już nie mówi
-PRZERWANE = "Nie dokończyłam, bo w trakcie się wyłączyłam."
+PRZERWANE = t("Nie dokończyłam, bo w trakcie się wyłączyłam.")
 POLA = ("numer", "nazwa", "zadanie", "rodzaj", "stan", "wynik", "katalog", "oddal", "uwaga", "foldery", "z_sieci", "prywatne", "pliki", "zrodla", "start", "koniec")
 
 
@@ -45,7 +48,7 @@ class BezWyniku(Exception):
 class Agent:
     def __init__(self, numer: int, nazwa: str, zadanie: str, rodzaj: str):
         self.numer, self.zadanie, self.rodzaj = numer, zadanie, rodzaj
-        self.nazwa = " ".join(re.sub(r"[\[\]„”\"]", "", nazwa).split())[:40]   # trafia do instrukcji i przypisów, a mogła powstać z cudzej strony
+        self.nazwa = " ".join(re.sub(r"[\[\]„”“«»\"]", "", nazwa).split())[:40]   # trafia do instrukcji i przypisów, a mogła powstać z cudzej strony
         self.stan = "pracuje"  # pracuje | pyta | gotowe | blad | zatrzymany
         self.kroki: collections.deque = collections.deque(maxlen=6)
         self.ile_krokow = 0
@@ -197,7 +200,7 @@ class Agenci:
         if self.obok is not None:
             self.obok(None)
         for agent in osieroceni:
-            self._przyjmij(agent, {"t": "blad", "id": agent.numer, "tekst": "Program agentów padł w trakcie pracy."})
+            self._przyjmij(agent, {"t": "blad", "id": agent.numer, "tekst": t("Program agentów padł w trakcie pracy.")})
 
     def _przyjmij(self, agent: Agent, zd: dict):
         t = zd.get("t")
@@ -242,7 +245,7 @@ class Agenci:
                 self._zapisz()
         self.na_zdarzenie(agent, zd)
         for nast in na_nic:
-            self._przyjmij(nast, {"t": "blad", "id": nast.numer, "tekst": f"Nie zaczęłam, bo „{nast.po.nazwa}” nie doszło do końca."})
+            self._przyjmij(nast, {"t": "blad", "id": nast.numer, "tekst": jezyk.t("Nie zaczęłam, bo „{agent}” nie doszło do końca.", agent=nast.po.nazwa)})
 
     def _rusz_czekajacych(self) -> list[Agent]:
         """Rusza tych, którzy doczekali się wyniku, dopóki jest wolne miejsce. Oddaje tych, którzy już się go nie doczekają."""

@@ -13,6 +13,7 @@ import AppKit
 import Quartz
 
 import pamiec
+from jezyk import t, wg
 
 UCICHNIE_S = 1.5      # tyle program ma na to, żeby naprawdę przestać albo zacząć grać
 KROK, MALO, DUZO = 12, 6, 25   # o tyle procent zmienia się głośność i jasność, gdy nikt nie podał liczby
@@ -179,7 +180,7 @@ def _odtwarzanie(co: str, program: str) -> str:
     if co.startswith("od "):
         czas = co[3:].strip()
         system.przewin(sum(int(c) * 60 ** i for i, c in enumerate(reversed(czas.split(":")))))
-        return f"Od {czas}."
+        return t("Od {czas}.", czas=czas)
     przed = system.gra()
     if program and (not przed or any(not nalezy(b, program) for b in przed.values())):
         raise NieWyszlo("Nie można jednoznacznie ustalić odtwarzacza. Sprawdź właściwy program.")
@@ -195,14 +196,14 @@ def _odtwarzanie(co: str, program: str) -> str:
             raise NieWyszlo(f"System zatrzymał nie to, co trzeba ({', '.join(ucichly.values())}), więc puściłam to z powrotem. Zatrzymaj właściwe na ekranie.")
         global _pauza_o
         _pauza_o = time.time()
-        return "Zatrzymane."
+        return t("Zatrzymane.")
     if co == "dalej":
         if not _czekaj(lambda: system.gra().keys() - przed.keys()):
             raise NieWyszlo("Nic nie zaczęło grać. Włącz to na ekranie.")
-        return "Gra dalej."
+        return t("Gra dalej.")
     if not _czekaj(system.gra):
         raise NieWyszlo(f"Polecenie „{co}” wysłane, ale nic nie gra. Włącz to na ekranie.")
-    return f"{co.capitalize()} utwór."
+    return t("Następny utwór.") if co == "następny" else t("Poprzedni utwór.")
 
 
 def _nowa(jest: float, co: str, najmniej: int = 0) -> int:
@@ -219,7 +220,7 @@ def _glosnosc(co: str, program: str) -> str:
             if jest is None:
                 raise NieWyszlo(f"Wyjścia „{system.wyjscie()}” nie da się wyciszyć z Maca. Powiedz to użytkownikowi albo wycisz program, który gra.")
             system.ustaw_glosnosc(0)
-        return "Dźwięk wyciszony."
+        return t("Dźwięk wyciszony.")
     if jest is None:
         raise NieWyszlo(f"Głośności wyjścia „{system.wyjscie()}” nie da się ustawić z Maca. Powiedz to użytkownikowi albo użyj suwaka w programie, który gra.")
     if co == "włącz":
@@ -228,12 +229,12 @@ def _glosnosc(co: str, program: str) -> str:
         system.wycisz(False)
         if jest < .01:
             system.ustaw_glosnosc(DUZO / 100)
-        return f"Dźwięk włączony, głośność {round(max(jest, 0 if jest >= .01 else DUZO / 100) * 100)}%."
+        return t("Dźwięk włączony, głośność {ile}%.", ile=round(max(jest, 0 if jest >= .01 else DUZO / 100) * 100))
     ma = _nowa(jest, co)
     system.ustaw_glosnosc(ma / 100)
     if ma and system.wyciszone():
         system.wycisz(False)
-    return f"Głośność {ma}%."
+    return t("Głośność {ile}%.", ile=ma)
 
 
 def _jasnosc(co: str, program: str) -> str:
@@ -242,23 +243,86 @@ def _jasnosc(co: str, program: str) -> str:
         raise NieWyszlo("Jasnością tego ekranu nie da się sterować z Maca. Powiedz to użytkownikowi.")
     ma = _nowa(jest, co, najmniej=3)   # na zerze ekran gaśnie i nie widać, jak to cofnąć
     system.ustaw_jasnosc(ma / 100)
-    return f"Jasność {ma}%."
+    return t("Jasność {ile}%.", ile=ma)
 
 
 # ---- zdania, które nie potrzebują modelu ----
-ILE = {**dict.fromkeys(("troche", "troszke", "troszeczke", "odrobine", "lekko", "ciut"), MALO), **dict.fromkeys(("duzo", "znacznie", "mocno", "sporo"), DUZO)}
-_CO_GRA = r"(?:(?:te|ta|ten|to) )?(?:muzyk[ea]|piosenk[ea]|utwor|kawalek|film(?:ik)?|wideo|odtwarzanie|podcast|co (?:leci|gra))(?: w tle)?"
-_GDZIE = r"(?: (?:na|w|ze?) (?P<program>.+))?"
-_UTWOR = r"(?:utwor\w{0,2}|piosenk[aei]|kawalek|kawalka)"
-_PUSC = r"(?:(?:pusc|wlacz|daj|przelacz|przewin|wroc)\w{0,2} (?:(?:na|do) )?)?"
-_DZWIEK = r"(?:(?:te|ten|to) )?(?:muzyke|dzwiek|glosnosc|film|wideo|piosenke|to)"
-_CISZEJ, _GLOSNIEJ = r"(?:ciszej|scisz\w{0,3}|przycisz\w{0,3})", r"(?:glosniej|podglosnij\w{0,3}|podglos\w{0,3}|poglosnij)"
-_CIEMNIEJ, _JASNIEJ = r"(?:przyciemnij|sciemnij)", r"(?:rozjasnij|podjasnij)"
-_EKRAN, _MACA = r"(?:ekran\w{0,2}|monitor\w{0,2})", r"(?:dzwiek|glosniki|maca|macbooka|komputera?)"
-_NA = r"(?:do|na) (?P<na>\d{1,3})(?: procent\w{0,2})?"
-SLOWNIE = {**dict.fromkeys(("pol", "polowe"), "50"), **dict.fromkeys(("maks", "maksa", "max", "maxa", "maksimum", "full", "fulla"), "100"), "zero": "0", "cwierc": "25"}
-_NA_POL = rf"(?:(?:ustaw|zmien|daj) )?%s na (?P<na>{'|'.join(SLOWNIE)})"   # „ścisz do połowy” to co innego: połowa tego, co jest, więc ocenia to model
-WZORY = [(re.compile(w), czego, co, gdy_gra) for w, czego, co, gdy_gra in (   # gdy_gra: w ciszy to zdanie mogło być do kogoś w pokoju, więc ocenia je model
+ILE = wg(pl={**dict.fromkeys(("troche", "troszke", "troszeczke", "odrobine", "lekko", "ciut"), MALO), **dict.fromkeys(("duzo", "znacznie", "mocno", "sporo"), DUZO)},
+         en={**dict.fromkeys(("slightly", "little", "bit", "tad", "touch"), MALO), **dict.fromkeys(("much", "lot", "way", "significantly", "considerably"), DUZO)},
+         es={**dict.fromkeys(("poco", "poquito", "pelin", "tantito", "ligeramente"), MALO), **dict.fromkeys(("mucho", "bastante", "harto"), DUZO)})
+_MIARY = wg(pl=None, en=re.compile(r"\b(?:just )?a (little|lot|bit|tad|touch)(?: bit)?\b"), es=re.compile(r"\bun (poco|poquito|pelin|tantito)\b"))   # „a little bit”, „un poquito”: kilka słów na jedną miarę
+_CO_GRA = wg(pl=r"(?:(?:te|ta|ten|to) )?(?:muzyk[ea]|piosenk[ea]|utwor|kawalek|film(?:ik)?|wideo|odtwarzanie|podcast|co (?:leci|gra))(?: w tle)?",
+             en=r"(?:(?:the|this|that|my) )?(?:music|song|track|tune|video|movie|film|clip|podcast|playback|audio|what(?: is|ever is|ever)? playing)(?: in the background)?",
+             es=r"(?:(?:la|el|esta|este|esa|ese|mi) )?(?:musica|cancion|tema|pista|video|pelicula|podcast|reproduccion|audio|lo que (?:suena|esta sonando|se esta reproduciendo|esta puesto))(?: de fondo| en segundo plano)?")
+_GDZIE = wg(pl=r"(?: (?:na|w|ze?) (?P<program>.+))?", en=r"(?: (?:on|in|from) (?P<program>.+))?", es=r"(?: (?:en|de) (?P<program>.+))?")
+_UTWOR = wg(pl=r"(?:utwor\w{0,2}|piosenk[aei]|kawalek|kawalka)", en=r"(?:song|track|tune)", es=r"(?:cancion|tema|pista)")
+_PUSC = wg(pl=r"(?:(?:pusc|wlacz|daj|przelacz|przewin|wroc)\w{0,2} (?:(?:na|do) )?)?", en=r"(?:(?:play|put on|skip|go|jump|move|switch|change)(?: (?:back |forward |ahead |on )?to)? )?(?:the )?",
+           es=r"(?:(?:pon(?:er|me|ga)?|pas(?:a|ar|e)|salt(?:a|ar|e)|ve|vuelve|volver|cambi(?:a|ar|e)|reproduc(?:e|ir)|toca)(?: a)? )?(?:(?:la|el) )?")
+_DZWIEK = wg(pl=r"(?:(?:te|ten|to) )?(?:muzyke|dzwiek|glosnosc|film|wideo|piosenke|to)", en=r"(?:it|this|that|(?:(?:the|this|my) )?(?:music|song|video|movie|tv|podcast))", es=r"(?:(?:la|el|esta|este) )?(?:musica|cancion|video|pelicula|podcast)")
+_CISZEJ, _GLOSNIEJ = wg(pl=(r"(?:ciszej|scisz\w{0,3}|przycisz\w{0,3})", r"(?:glosniej|podglosnij\w{0,3}|podglos\w{0,3}|poglosnij)"), en=(r"(?:quieter|softer)", r"louder"),
+                        es=(r"mas (?:bajo|bajito|bajita|baja|suave|flojo)", r"mas (?:alto|alta|fuerte)"))
+_CIEMNIEJ, _JASNIEJ = wg(pl=(r"(?:przyciemnij|sciemnij)", r"(?:rozjasnij|podjasnij)"), en=(r"(?:dim|darken)", r"brighten(?: up)?"), es=(r"(?:oscurec(?:e|er)|atenua(?:r)?)", r"(?:aclara(?:r)?|ilumina(?:r)?)"))
+_EKRAN, _MACA = wg(pl=(r"(?:ekran\w{0,2}|monitor\w{0,2})", r"(?:dzwiek|glosniki|maca|macbooka|komputera?)"),
+                   en=(r"(?:(?:the|my|this) )?(?:screen|display|monitor)", r"(?:(?:the|my|this|all) )?(?:sound|audio|volume|speakers?|mac|macbook|computer)"),
+                   es=(r"(?:(?:la|el|mi|esta|este) )?(?:pantalla|monitor)", r"(?:(?:el|la|los|las|mi|todo el) )?(?:sonido|audio|volumen|altavoces|altavoz|parlantes?|bocinas?|mac|macbook|ordenador|computadora?|compu)"))
+_NA = wg(pl=r"(?:do|na) (?P<na>\d{1,3})(?: procent\w{0,2})?", en=r"(?:to|at) (?P<na>\d{1,3})(?: ?per ?cent)?", es=r"(?:al?|en|hasta)(?: el)? (?P<na>\d{1,3})(?: ?por ?ciento)?")
+SLOWNIE = wg(pl={**dict.fromkeys(("pol", "polowe"), "50"), **dict.fromkeys(("maks", "maksa", "max", "maxa", "maksimum", "full", "fulla"), "100"), "zero": "0", "cwierc": "25"},
+             en={**dict.fromkeys(("half", "halfway"), "50"), **dict.fromkeys(("max", "maximum", "full", "the max", "the maximum"), "100"), "zero": "0", "a quarter": "25"},
+             es={**dict.fromkeys(("la mitad", "mitad", "medio"), "50"), **dict.fromkeys(("maximo", "tope"), "100"), "cero": "0", "un cuarto": "25"})
+_NA_POL = wg(pl=rf"(?:(?:ustaw|zmien|daj) )?%s na (?P<na>{'|'.join(SLOWNIE)})",   # „ścisz do połowy” to co innego: połowa tego, co jest, więc ocenia to model
+             en=rf"(?:(?:set|put|change) )?%s (?:to|at) (?P<na>{'|'.join(SLOWNIE)})", es=rf"(?:(?:pon(?:er|me|ga)?|ajusta(?:r)?|cambia(?:r)?|deja(?:r)?) )?%s al? (?P<na>{'|'.join(SLOWNIE)})")
+# ---- to samo po angielsku i po hiszpańsku; miary („a bit”, „un poco”) są tu już wyjęte ----
+_VOLUME, _BRIGHTNESS = r"(?:(?:the|my|this) )?(?:(?:mac|computer|system|sound) )?(?:volume|sound level)", rf"(?:(?:the|my) )?(?:(?:screen|display|monitor) brightness|brightness (?:of|on) {_EKRAN})"
+_LESS, _MORE = r"(?:turn down|lower|reduce|decrease|bring down)", r"(?:turn up|raise|increase|crank up|bring up|boost)"
+_VOLUMEN, _BRILLO = r"(?:(?:el|mi) )?volumen(?: (?:del?|de la) (?:mac|macbook|ordenador|computadora?|sistema|compu))?", rf"(?:el )?brillo (?:de|en|del) {_EKRAN}"
+_MENOS, _MAS = r"(?:baj(?:a|ar|e|es|ame|ale|arle)|reduc(?:e|ir)|disminu(?:ye|ir))", r"(?:sub(?:e|ir|a|as|eme|ele|irle|i)|aument(?:a|ar|e|es))"
+_PON = r"(?:pon(?:er|me|ga|gas|le)?|ajust(?:a|ar|e)|cambi(?:a|ar)|dej(?:a|ar)|fij(?:a|ar))"
+_WZORY_EN = (
+    (rf"(?:pause|stop|halt) {_CO_GRA}{_GDZIE}", "odtwarzanie", "pauza", True),
+    (rf"stop playing(?: {_CO_GRA})?{_GDZIE}", "odtwarzanie", "pauza", True),
+    (rf"(?:turn|shut|switch) off (?:(?:the|this|that) )?(?:music|song){_GDZIE}|(?:turn|shut|switch) (?:(?:the|this|that) )?(?:music|song) off", "odtwarzanie", "pauza", True),
+    (r"pause(?: (?:it|this|that))?", "odtwarzanie", "pauza", True),
+    (rf"{_PUSC}next {_UTWOR}{_GDZIE}", "odtwarzanie", "następny", True),
+    (rf"skip (?:(?:the|this|that) )?(?:current )?{_UTWOR}{_GDZIE}", "odtwarzanie", "następny", True),
+    (rf"{_PUSC}previous {_UTWOR}{_GDZIE}", "odtwarzanie", "poprzedni", True),
+    (rf"go back (?:a|one) {_UTWOR}", "odtwarzanie", "poprzedni", True),
+    (r"(?:resume|unpause|(?:keep|continue) playing)(?: (?:(?:the|this|that|my) )?(?:music|song|track|playback|podcast|video|audio))?|play on|play", "odtwarzanie", "dalej", False),
+    (rf"(?:(?:set|change|put|bring|turn|{_LESS}|{_MORE}) )?{_VOLUME}(?: (?:up|down))? {_NA}|{_VOLUME} (?P<na3>\d{{1,3}})(?: ?per ?cent)?|turn (?:it|(?:(?:the|this) )?(?:music|sound)) (?:up|down) {_NA.replace('<na>', '<na2>')}", "głośność", "", False),
+    (_NA_POL % _VOLUME, "głośność", "", False),
+    (_NA_POL % _BRIGHTNESS, "jasność", "", False),
+    (rf"{_LESS} (?:{_VOLUME}|(?:the )?sound)|(?:turn|bring) (?:{_VOLUME}|(?:the )?sound) down|volume down", "głośność", "-", False),
+    (rf"{_MORE} (?:{_VOLUME}|(?:the )?sound)|(?:turn|bring|crank) (?:{_VOLUME}|(?:the )?sound) up|volume up", "głośność", "+", False),
+    (rf"(?:make {_DZWIEK} )?{_CISZEJ}|(?:turn|bring) {_DZWIEK} down|turn down {_DZWIEK}", "głośność", "-", True),
+    (rf"(?:make {_DZWIEK} )?{_GLOSNIEJ}|(?:turn|crank) {_DZWIEK} up|(?:turn|crank) up {_DZWIEK}", "głośność", "+", True),
+    (rf"mute {_MACA}|(?:turn|switch|shut) off (?:the )?(?:sound|audio)|(?:turn|switch|shut) (?:the )?(?:sound|audio) off", "głośność", "wycisz", False),
+    (rf"unmute {_MACA}|(?:turn|switch) (?:back )?on (?:the )?(?:sound|audio|speakers)|(?:turn|switch) (?:the )?(?:sound|audio|speakers) (?:back )?on", "głośność", "włącz", False),
+    (rf"(?:(?:set|change|put|bring|turn|{_LESS}|{_MORE}) )?{_BRIGHTNESS}(?: (?:up|down))? {_NA}", "jasność", "", False),   # sama „brightness” to też suwak w edytorze zdjęć
+    (rf"{_CIEMNIEJ} {_EKRAN}|{_LESS} {_BRIGHTNESS}|turn {_BRIGHTNESS} down|make {_EKRAN} (?:darker|dimmer|less bright)", "jasność", "-", False),
+    (rf"{_JASNIEJ} {_EKRAN}|{_MORE} {_BRIGHTNESS}|turn {_BRIGHTNESS} up|make {_EKRAN} brighter", "jasność", "+", False),
+    (r"pause (?P<program>.+)", "odtwarzanie", "pauza", True))
+_WZORY_ES = (
+    (rf"(?:paus(?:a|ar|e|es|ame)|par(?:a|ar|e|es|ame)|det(?:en|ener|enga|engas|enme)|(?:pon(?:er|ga|gas)?|deja) en pausa|pon(?:er|le)? pausa a) {_CO_GRA}{_GDZIE}", "odtwarzanie", "pauza", True),
+    (rf"(?:apag(?:a|ar|ue|ues|ame)|quit(?:a|ar|e|es|ame)|cort(?:a|ar)) (?:(?:la|esta|esa) )?(?:musica|cancion){_GDZIE}", "odtwarzanie", "pauza", True),
+    (r"pausa|pausa(?:lo|la)|(?:pon(?:er|le)?|dale|hazle|haz) (?:una )?(?:a la )?pausa|pon(?:lo|la)? en pausa", "odtwarzanie", "pauza", True),
+    (rf"{_PUSC}(?:siguiente|proxim[ao]) {_UTWOR}{_GDZIE}", "odtwarzanie", "następny", True),
+    (rf"{_PUSC}{_UTWOR} siguiente|salt(?:a|ar|ate|e) (?:la|el|esta|este|esa|ese) {_UTWOR}|(?:pasa|cambia)(?:r)? de {_UTWOR}", "odtwarzanie", "następny", True),
+    (rf"{_PUSC}(?:anterior {_UTWOR}|{_UTWOR} anterior){_GDZIE}", "odtwarzanie", "poprzedni", True),
+    (r"reanud(?:a|ar|e|ala|alo)(?: (?:(?:la|el) )?(?:musica|cancion|tema|reproduccion|podcast|video|audio))?|(?:sigue|seguir|continua|continuar)(?: con)? (?:la|el) (?:musica|cancion|tema|reproduccion|podcast|video)|sigue (?:reproduciendo|tocando)|"
+     r"quita(?:r|le)? la pausa|dale (?:al )?play", "odtwarzanie", "dalej", False),
+    (rf"(?:(?:{_PON}|{_MENOS}|{_MAS}) )?{_VOLUMEN} {_NA}|{_VOLUMEN} (?P<na3>\d{{1,3}})(?: ?por ?ciento)?|(?:{_MENOS}|{_MAS}) (?:la musica|el sonido) {_NA.replace('<na>', '<na2>')}", "głośność", "", False),
+    (_NA_POL % _VOLUMEN, "głośność", "", False),
+    (_NA_POL % _BRILLO, "jasność", "", False),
+    (rf"{_MENOS} (?:al? )?(?:{_VOLUMEN}|el sonido)|menos volumen", "głośność", "-", False),
+    (rf"{_MAS} (?:al? )?(?:{_VOLUMEN}|el sonido)|mas volumen", "głośność", "+", False),
+    (rf"(?:pon(?:lo|la|er|erlo|erla)? )?(?:{_DZWIEK} )?{_CISZEJ}|{_MENOS} (?:a )?{_DZWIEK}|bajale", "głośność", "-", True),
+    (rf"(?:pon(?:lo|la|er|erlo|erla)? )?(?:{_DZWIEK} )?{_GLOSNIEJ}|{_MAS} (?:a )?{_DZWIEK}|subele", "głośność", "+", True),
+    (rf"(?:silenci(?:a|ar|e|es)|mute(?:a|ar)|enmudece(?:r)?) {_MACA}|(?:quit(?:a|ar|e|es|ame)|apag(?:a|ar|ue)|desactiv(?:a|ar|e)|cort(?:a|ar)) (?:el )?(?:sonido|audio)", "głośność", "wycisz", False),
+    (r"(?:(?:re)?activ(?:a|ar|e|es|ame)|encien(?:de|da)|encender|vuelve a (?:activar|poner)|devuelve(?:me)?|pon(?:er|me)?) (?:el (?:sonido|audio)|los (?:altavoces|parlantes)|las bocinas)|quita(?:r)? el silencio", "głośność", "włącz", False),
+    (rf"(?:(?:{_PON}|{_MENOS}|{_MAS}) )?{_BRILLO} {_NA}", "jasność", "", False),   # samo „brillo” to też suwak w edytorze zdjęć
+    (rf"(?:{_CIEMNIEJ} {_EKRAN}|{_MENOS} {_BRILLO})|pon(?:er)? {_EKRAN} mas oscur[ao]", "jasność", "-", False),
+    (rf"(?:{_JASNIEJ} {_EKRAN}|{_MAS} {_BRILLO})|pon(?:er)? {_EKRAN} mas (?:clar[ao]|brillante)", "jasność", "+", False),
+    (r"pausa(?:r)? (?P<program>.+)", "odtwarzanie", "pauza", True))
+WZORY = [(re.compile(w), czego, co, gdy_gra) for w, czego, co, gdy_gra in wg(en=_WZORY_EN, es=_WZORY_ES, pl=(   # gdy_gra: w ciszy to zdanie mogło być do kogoś w pokoju, więc ocenia je model
     (rf"(?:zatrzymaj|zapauzuj|spauzuj|wstrzymaj|zastopuj) {_CO_GRA}{_GDZIE}", "odtwarzanie", "pauza", True),
     (rf"wylacz (?:(?:te|ta) )?(?:muzyke|piosenke){_GDZIE}", "odtwarzanie", "pauza", True),
     (r"pauza", "odtwarzanie", "pauza", True),
@@ -277,12 +341,14 @@ WZORY = [(re.compile(w), czego, co, gdy_gra) for w, czego, co, gdy_gra in (   # 
     (rf"(?:(?:ustaw|zmien|daj|zmniejsz|zwieksz) )?jasnosc {_EKRAN} {_NA}", "jasność", "", False),   # sama „jasność” to też suwak w edytorze zdjęć
     (rf"(?:{_CIEMNIEJ}|zmniejsz jasnosc) {_EKRAN}", "jasność", "-", False),
     (rf"(?:{_JASNIEJ}|zwieksz jasnosc) {_EKRAN}", "jasność", "+", False),
-)]
+))]
 _pauza_o = 0.0         # kiedy Sowa sama coś zatrzymała: tylko wtedy wiadomo, co zacznie grać po „wznów”
 
 
 def rozpoznaj(zdanie: str, znajdz) -> dict | None:
     """Co zrobić bez modelu. zdanie: małymi literami, bez ogonków i wypełniaczy; znajdz: program o tej nazwie, (nazwa, ścieżka) albo None."""
+    if _MIARY:
+        zdanie = _MIARY.sub(r"\1", zdanie)
     slowa = zdanie.split()
     miary = [ILE[s] for s in slowa if s in ILE]
     reszta = " ".join(s for s in slowa if s not in ILE)
@@ -290,6 +356,7 @@ def rozpoznaj(zdanie: str, znajdz) -> dict | None:
         if (m := wzor.fullmatch(reszta)) is None:
             continue
         dane, program = m.groupdict(), ""
+        na = dane.get("na") or dane.get("na2") or dane.get("na3")
         if miary and co not in ("+", "-") or len(miary) > 1:
             return None
         if nazwa := dane.get("program"):
@@ -297,5 +364,5 @@ def rozpoznaj(zdanie: str, znajdz) -> dict | None:
                 return None
         if gdy_gra and not gra(program) or co == "dalej" and (time.time() - _pauza_o > 3600 or gra()):
             return None
-        return {"akcja": "media", "aplikacja": None, "czego": czego, "co": SLOWNIE.get(dane["na"], dane["na"]) if dane.get("na") else f"{co}{miary[0] if miary else KROK}" if co in ("+", "-") else co, "program": program, "opis": ""}
+        return {"akcja": "media", "aplikacja": None, "czego": czego, "co": SLOWNIE.get(na, na) if na else f"{co}{miary[0] if miary else KROK}" if co in ("+", "-") else co, "program": program, "opis": ""}
     return None

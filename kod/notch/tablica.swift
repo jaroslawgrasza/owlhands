@@ -67,21 +67,22 @@ final class Zmienne {
             case .zwykly(let z): wynik += z
             case .wzor(let w, let miejsc):
                 guard let q = licz(w) else { caly = false; wynik += brak ?? ""; continue }
-                if q.isBoolean { wynik += q.toBool() ? "tak" : "nie" }
+                if q.isBoolean { wynik += q.toBool() ? tr("tak") : tr("nie") }
                 else if q.isNumber {
                     let x = q.toDouble()
                     guard x.isFinite else { zglos("Wynik nie jest liczbą", w); caly = false; wynik += brak ?? ""; continue }
                     // Pieniądze mają grosze: 40,70 zł, a nie 40,7 zł. Pełna kwota zostaje pełna.
                     var kwota = false
-                    if i + 1 < k.count, case .zwykly(let dalej) = k[i + 1] { kwota = dalej.range(of: #"^\s?(zł|PLN|€|EUR|\$|USD|£|GBP|CHF)"#, options: .regularExpression) != nil }
-                    wynik += poPolsku(x, miejsc ?? (kwota && abs(x * 100 - (x * 100).rounded()) < 1e7 && abs(x - x.rounded()) > 0.004 ? 2 : nil))
+                    if i + 1 < k.count, case .zwykly(let dalej) = k[i + 1] { kwota = dalej.range(of: #"^\s?(zł|PLN|€|EUR|\$|USD|£|GBP|CHF"# + wg(pl: "", en: "|dollars|euros", es: "|d[oó]lares|euros|pesos") + ")", options: .regularExpression) != nil }
+                    if i > 0, case .zwykly(let przed) = k[i - 1], przed.range(of: wg(pl: "(?!)", en: #"[$€£]\s?-?$"#, es: #"[$€£]\s?-?$"#), options: .regularExpression) != nil { kwota = true } // „$40.70”
+                    wynik += poLudzku(x, miejsc ?? (kwota && abs(x * 100 - (x * 100).rounded()) < 1e7 && abs(x - x.rounded()) > 0.004 ? 2 : nil))
                 } else if q.isUndefined || q.isNull { zglos("Wzór nic nie zwraca", w); caly = false; wynik += brak ?? "" } else { wynik += q.toString() ?? "" }
             }
         }
         return caly || brak != nil ? wynik : nil
     }
     func liczba(_ t: String) -> Double? {
-        guard Self.maWzor(t) else { return Double(t.replacingOccurrences(of: ",", with: ".")) }
+        guard Self.maWzor(t) else { return zNapisu(t) }
         for k in potnij(t) { if case .wzor(let w, _) = k { guard let x = licz(w)?.toDouble() else { return nil }; return x.isFinite ? x : nil } }
         return nil
     }
@@ -178,7 +179,7 @@ final class Tablica: Widget {
     }
     private func liczba(_ x: Any?) -> Double? {
         switch x {
-        case let t as String: return Zmienne.maWzor(t) ? silnik()?.liczba(t) : Double(t.replacingOccurrences(of: ",", with: "."))
+        case let t as String: return Zmienne.maWzor(t) ? silnik()?.liczba(t) : zNapisu(t)
         case let d as Double: return d
         case let i as Int: return Double(i)
         case let n as NSNumber: return n.doubleValue
@@ -189,7 +190,7 @@ final class Tablica: Widget {
         switch x {
         case let t as String: return sierotki(Zmienne.maWzor(t) ? silnik()?.napis(t, brak: pisany ? nil : "…") ?? "" : t)
         case nil: return ""
-        default: return liczba(x).map { poPolsku($0) } ?? ""
+        default: return liczba(x).map { poLudzku($0) } ?? ""
         }
     }
 

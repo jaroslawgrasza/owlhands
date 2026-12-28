@@ -11,14 +11,16 @@ import threading
 import time
 from pathlib import Path
 
+from jezyk import t, wg
 from linie import DLUZEJ
 
 KATALOG = Path(__file__).parent
 ZRODLO, CZESCI, PROGRAM = KATALOG / "wyspa.swift", KATALOG / "notch", KATALOG / "wyspa"
 KLAWISZE = {"cmd": "⌘", "command": "⌘", "super": "⌘", "shift": "⇧", "alt": "⌥", "option": "⌥", "ctrl": "⌃",
-            "control": "⌃", "return": "↩", "enter": "↩", "escape": "⎋", "esc": "⎋", "tab": "⇥", "space": "Spacja",
+            "control": "⌃", "return": "↩", "enter": "↩", "escape": "⎋", "esc": "⎋", "tab": "⇥", "space": t("Spacja"),
             "delete": "⌫", "backspace": "⌫", "up": "↑", "down": "↓", "left": "←", "right": "→"}
 ZAZNACZONE = re.compile(r"\*\*(.+?)\*\*", re.S)
+SIEROTY = wg(pl="aiouwzAIOUWZ", en="aAI", es="aeouyAEOUY")   # to samo w notch/slowa.swift
 PUNKT = re.compile(r"^\s*[-*•]\s+", re.M)
 
 
@@ -29,8 +31,8 @@ def klawisze_na_znaki(tekst: str) -> str:
 
 
 def sierotki(tekst: str) -> str:
-    """Jednoliterowe słowa (a, i, o, u, w, z) nie zostają na końcu wiersza: twarda spacja za nimi. Końców wierszy nie rusza."""
-    return re.sub(r"(?<!\S)([aiouwzAIOUWZ])[ \t]", lambda m: m[1] + chr(160), tekst)
+    """Jednoliterowe słowa (po polsku a, i, o, u, w, z) nie zostają na końcu wiersza: twarda spacja za nimi. Końców wierszy nie rusza."""
+    return re.sub(rf"(?<!\S)([{SIEROTY}])[ \t]", lambda m: m[1] + chr(160), tekst)
 
 
 # ---------- odpowiedź ----------

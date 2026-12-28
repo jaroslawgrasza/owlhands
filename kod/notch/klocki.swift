@@ -66,14 +66,19 @@ enum Klocek {
     }
 }
 
-func poPolsku(_ x: Double, _ miejsc: Int? = nil) -> String {
+// Liczba dla człowieka: „1234,5” po polsku i hiszpańsku, „1,234.5” po angielsku.
+func poLudzku(_ x: Double, _ miejsc: Int? = nil) -> String {
     let f = Liczydlo.f
     f.minimumFractionDigits = miejsc ?? 0; f.maximumFractionDigits = miejsc ?? 2
     let z = (x * 1e9).rounded() / 1e9
     return f.string(from: NSNumber(value: z == 0 ? 0 : z)) ?? "\(x)"
 }
-private enum Liczydlo { static let f: NumberFormatter = { let n = NumberFormatter(); n.numberStyle = .decimal; n.locale = Locale(identifier: "pl_PL"); n.usesGroupingSeparator = true; return n }() }
-func zJednostka(_ t: String, _ j: String) -> String { j.isEmpty ? t : j == "%" || j == "°" ? t + j : t + twarda + j }
+private enum Liczydlo { static let f: NumberFormatter = { let n = NumberFormatter(); n.numberStyle = .decimal; n.locale = Locale(identifier: wg(pl: "pl_PL", en: "en_US", es: "es_ES")); n.usesGroupingSeparator = true; return n }() }
+// Po angielsku waluta stoi przed liczbą: „$100”, „-$5”. Po hiszpańsku tak samo dolar i peso, ale euro za nią.
+func zJednostka(_ t: String, _ j: String) -> String {
+    if !j.isEmpty, wg(pl: "", en: "$€£", es: "$").contains(j) { return t.hasPrefix("-") ? "-" + j + t.dropFirst() : j + t }
+    return j.isEmpty ? t : j == "%" || j == "°" ? t + j : t + twarda + j
+}
 let twarda = "\u{00A0}"
 
 // ---------- cyfry ----------
@@ -93,7 +98,10 @@ struct Cyfry {
     }
     mutating func krok(_ d: F) { od = min(9, od + d); spokoj = min(9, spokoj + d) }
     var stoi: Bool { od > Self.trwa }
-    private static func ile(_ t: String) -> Double { Double(t.filter { $0.isNumber || $0 == "," || $0 == "-" }.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private static func ile(_ t: String) -> Double {
+        let przecinek: Character = wg(pl: ",", en: ".", es: ",") // ten drugi znak dzieli tysiące
+        return Double(t.filter { $0.isNumber || $0 == przecinek || $0 == "-" }.replacingOccurrences(of: ",", with: ".")) ?? 0
+    }
 }
 
 extension Pedzel {
@@ -141,7 +149,7 @@ final class Kafel {
     fileprivate var jasnosc = Spr(0, Tempo.wchodzi), napisy: [Podmiana] = [], swiatla: [Spr] = [] // na przyciskach
     // Co było pod palcem, gdy klocek schodził: przycisk prostuje się wtedy razem z gaśnięciem, a rysunek mini aplikacji nie znika przed swoim miejscem.
     fileprivate var dotyk: [Int: (n: F, wc: F)] = [:], slad: ((Pedzel, CGRect) -> Void)?
-    private var bylObok = false, odObok: F = 9 // podpis liczby przechodzi z boku pod spód
+    private var bylObok = false, odObok: F = 9, podpisNa: F? // podpis liczby przechodzi z boku pod spód albo dalej w bok
     fileprivate var uklad: Uklad?, dawny: Uklad?, zlozony = "", odTekstu: F = 9, spokoj: F = 9, pospiech = false // liczba biegnie za palcem: nie czeka, aż skończy się jej pierwsza podmiana
     private var zmiana: Zmiana?, dawnyWidac: F = 1
     private var zlozonyNa: F = 0, nowy = true
@@ -234,8 +242,12 @@ final class Kafel {
             lamie = !o.isEmpty && !obok && szer(o, 14) > w
             h = st + (o.isEmpty || obok ? 0 : lamie ? zlam(o, 14, 18) + 3 : 21)
             // Podpis ustępuje szerszej liczbie. Gdy cyfry się przewijają, ma na to chwilę, zanim nowe będzie widać; pod palcem robi to od razu.
+            // Gdy ma dalej niż jedną cyfrę, nie zdąży bez szarpnięcia: gaśnie na starym miejscu i zapala się na nowym. Po angielsku wystarczy tysiąc, bo dochodzi mu przecinek.
             let cel = min(sz, w) + 13, szersza = cel > v.x
-            if nowy || szersza && (c1.stoi || c1.dawny.isEmpty) { v.skok(cel) } else { v.o = szersza ? 0.12 : 0.30; v.cel = cel }
+            if nowy || szersza && (c1.stoi || c1.dawny.isEmpty) { v.skok(cel); podpisNa = nil } else if obok, cel - v.x > 30, !Spr.spokojnie {
+                if podpisNa == nil { bylObok = true; odObok = 0.08 * (1 - wejscie(odObok - 0.08)) }
+                podpisNa = cel
+            } else { v.o = szersza ? 0.12 : 0.30; v.cel = cel; podpisNa = nil }
         case .para(let a, let v, let udzial):
             c1.na(v); lamie = pietrowo; h = 21
             if lamie {
@@ -272,7 +284,7 @@ final class Kafel {
             let m = miejsca(o, tor); if m.indices.contains(ktory) { jedz(&u, m[ktory].x); jedz(&v, m[ktory].w) }
         case .wykres(let d, let j, let w0): ustawPunkty(d, j, dawnePunkty); wyb = min(max(0, d.count - 1), max(0, w0 ?? d.count - 1)); h = d.contains { !$0.x.isEmpty } ? 122 : 84
         case .slupki(let d, let j): ustawPunkty(d, j, dawnePunkty); h = 128
-        case .pierscien(let q, let o): if nowy { u.skok(0) }; u.cel = ogr(q); c1.na(poPolsku(Double(ogr(q) * 100).rounded()) + "%"); c2.na(o); obok = szer(o, 15) + 66 <= w; h = 52 + (obok || o.isEmpty ? 0 : 24)
+        case .pierscien(let q, let o): if nowy { u.skok(0) }; u.cel = ogr(q); c1.na(poLudzku(Double(ogr(q) * 100).rounded()) + "%"); c2.na(o); obok = szer(o, 15) + 66 <= w; h = 52 + (obok || o.isEmpty ? 0 : 24)
         case .obraz(let o, let opis):
             let r = wymiar(o); if let q = o?.rozmiar { let s = max(r.width / q.width, r.height / q.height); o?.naWyspie(CGSize(width: q.width * s, height: q.height * s)) }
             jedz(&v, r.width); jedz(&wzrost, r.height); h = r.height + (opis.isEmpty ? 0 : 24); c2.na(opis)
@@ -291,7 +303,7 @@ final class Kafel {
     static func naKrok(_ v: Double, _ s: Klocek.Skala) -> Double {
         let q = min(s.do_, max(s.od, v)); return s.krok > 0 ? min(s.do_, s.od + ((q - s.od) / s.krok).rounded() * s.krok) : q
     }
-    private func napisSkali(_ v: Double) -> String { zJednostka(poPolsku(v), skala.jednostka) }
+    private func napisSkali(_ v: Double) -> String { zJednostka(poLudzku(v), skala.jednostka) }
 
     // Opcje dzielą tor między siebie: każda dostaje tyle, ile ma słów, a reszta idzie po równo.
     fileprivate func miejsca(_ o: [String], _ tor: CGRect) -> [(x: F, w: F)] {
@@ -306,7 +318,7 @@ final class Kafel {
     private var toSlupki: Bool { if case .slupki = k { return true }; return false }
     private func ustawPunkty(_ d: [Klocek.Slup], _ j: String, _ dawne: [String]) {
         let n = d.count, slupki = toSlupki, dol = min(slupki ? 0 : .infinity, d.map(\.y).min() ?? 0), gora = max(slupki ? 0 : -.infinity, d.map(\.y).max() ?? 1)
-        let stare = punkty, bylo = stare.isEmpty ? [] : Self.nastepcy(dawne, d.map(\.x)) ?? [], napisy = d.map { zJednostka(poPolsku(Double($0.y)), j) }
+        let stare = punkty, bylo = stare.isEmpty ? [] : Self.nastepcy(dawne, d.map(\.x)) ?? [], napisy = d.map { zJednostka(poLudzku(Double($0.y)), j) }
         func jedz(_ s: inout Spr, _ cel: F) { if stare.isEmpty { s.skok(cel) } else { s.cel = cel } }
         jedz(&zero, slupki && gora > dol ? -dol / (gora - dol) : 0)
         // Skrajny podpis stoi pod swoim punktem i nie wystaje. Gdy podpisy by na siebie weszły, zostaje co drugi albo co trzeci, ale wybrany zawsze.
@@ -336,7 +348,7 @@ final class Kafel {
             let b = (w - 8 * F(kolumn - 1)) / F(kolumn)
             return t.enumerated().map { ($0.offset, $0.element, CGRect(x: x + F($0.offset % kolumn) * (b + 8), y: F($0.offset / kolumn) * 42, width: b, height: 34)) }
         case .suwak(let s): return [(0, s.nazwa, tor)]
-        case .licznik(let s): return [(0, s.nazwa + ": mniej", CGRect(x: x + w - 34 - przestrzen, y: h / 2 - 17, width: 34, height: 34)), (1, s.nazwa + ": więcej", CGRect(x: x + w - 34, y: h / 2 - 17, width: 34, height: 34))]
+        case .licznik(let s): return [(0, tr("{nazwa}: mniej", ["nazwa": s.nazwa]), CGRect(x: x + w - 34 - przestrzen, y: h / 2 - 17, width: 34, height: 34)), (1, tr("{nazwa}: więcej", ["nazwa": s.nazwa]), CGRect(x: x + w - 34, y: h / 2 - 17, width: 34, height: 34))]
         case .przelacznik(let n, _): return [(0, n, CGRect(x: x, y: -2, width: w, height: h + 4))]
         case .wybor(_, let o, _): return zip(o, miejsca(o, tor)).enumerated().map { ($0.offset, $0.element.0, CGRect(x: $0.element.1.x, y: tor.minY - 2, width: $0.element.1.w, height: 34)) }
         case .plotno(_, _, let opis): return opis.map { [(0, $0, CGRect(x: x, y: 0, width: w, height: h))] } ?? []
@@ -354,6 +366,7 @@ final class Kafel {
         if spokoj > 0.45 { zmiana = nil }
         for i in napisy.indices { napisy[i].krok(d); swiatla[i].krok(d) }
         odObok = min(9, odObok + d)
+        if let x = podpisNa, odObok >= 0.08 { v.skok(x); podpisNa = nil }
         suwak?.krok(d, trzymany: trzymany, naj: naj)
         if case .obraz(let o, _) = k { jasnosc.cel = o?.obraz == nil ? 0 : 1; jasnosc.krok(d) }
         if od < 0, case .para = k { u.x = 0; u.v = 0 } // udział rusza razem ze swoim wierszem
@@ -730,12 +743,12 @@ final class Klocki {
             switch q.k {
             case .tekst(let t), .drobny(let t), .uwaga(let t), .punkt(let t), .wielki(let t): return t.replacingOccurrences(of: "**", with: "")
             case .liczba(let a, let b), .para(let a, let b, _): return a + (b.isEmpty ? "" : ": " + b)
-            case .pozycja(let t, let z, _): return t + (z == true ? ", zrobione" : "")
-            case .suwak(let s), .licznik(let s): return s.nazwa + ": " + zJednostka(poPolsku(s.v), s.jednostka)
-            case .przelacznik(let t, let v): return t + (v ? ", włączone" : ", wyłączone")
+            case .pozycja(let t, let z, _): return t + (z == true ? ", " + tr("zrobione") : "")
+            case .suwak(let s), .licznik(let s): return s.nazwa + ": " + zJednostka(poLudzku(s.v), s.jednostka)
+            case .przelacznik(let t, let v): return t + ", " + (v ? tr("włączone") : tr("wyłączone"))
             case .wybor(let t, let o, let n): return (t.isEmpty ? "" : t + ": ") + (o.indices.contains(n) ? o[n] : "")
-            case .wykres(let d, let j, _), .slupki(let d, let j): return d.map { $0.x + ": " + zJednostka(poPolsku(Double($0.y)), j) }.joined(separator: ", ")
-            case .pierscien(let v, let t): return (t.isEmpty ? "" : t + ": ") + poPolsku(Double(v * 100).rounded()) + "%"
+            case .wykres(let d, let j, _), .slupki(let d, let j): return d.map { $0.x + ": " + zJednostka(poLudzku(Double($0.y)), j) }.joined(separator: ", ")
+            case .pierscien(let v, let t): return (t.isEmpty ? "" : t + ": ") + poLudzku(Double(v * 100).rounded()) + "%"
             case .obraz(_, let t): return t
             default: return nil
             }

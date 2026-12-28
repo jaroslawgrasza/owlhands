@@ -12,12 +12,14 @@ import time
 from anthropic.tools import ToolError
 
 import linie
+from jezyk import t
 from nazwy import norm
 from tajemnice import tajne
 
 KLAWISZE, SCHOWEK, WPROST, PROSTO = "klawiatura", "schowek", "wprost do pola", "klawisze prosto do programu"
 KOLEJNOSC = (KLAWISZE, SCHOWEK, WPROST, PROSTO)
 PISANIE = "pisanie"
+NAZWANE = {*KOLEJNOSC, PISANIE}   # te nazwy leżą w pamięci po polsku, a użytkownik czyta je w spisie; reszta to linie modelu
 SWIEZE_S = 5.0             # tyle ufamy temu, co przed chwilą przeczytaliśmy z pamięci
 NAJWIECEJ_KROKOW = 3       # dłuższa podpowiedź to już droga, a te zapisuje nauka
 POMOCNE = {"klik_nazwa", "menu", "key", "przelacz", "umiem", "left_click", "double_click"}   # bez adresów: podpowiedź z pamięci nie może nikogo nigdzie wysłać
@@ -31,6 +33,10 @@ INNE = {
     "key": "Użyj menu albo przycisku.",
 }
 KLIKI_XY = {"left_click", "right_click", "double_click", "triple_click"}
+
+
+def dla_czlowieka(co: str) -> str:
+    return t(co) if co in NAZWANE else co   # t: NAZWANE
 
 
 class Zawiodlo(ToolError):

@@ -35,6 +35,7 @@ import ryzyko
 import skroty
 import tajemnice
 import tlo
+from jezyk import t, wszystkie
 from oko import BrakObrazu
 from skroty import przegladarki
 
@@ -52,15 +53,25 @@ ZAMKNIETE = re.compile(r"^(terminal|iterm2?|warp|ghostty|kitty|alacritty|wezterm
                        r"dashlane|lastpass|keepass\w*|securityagent|coreautha|loginwindow|usernotificationcenter|universalaccessauthwarn|wyspa|"
                        # te programy uruchamiają polecenia albo skrypty, więc przez nie dałoby się wyjść z piaskownicy agenta
                        r"script editor|edytor skryptów|automator|shortcuts|skróty|xcode|code|code - insiders|visual studio code.*|vscodium|cursor|windsurf|zed|"
-                       r"pycharm.*|intellij.*|webstorm.*|phpstorm.*|goland.*|clion.*|rubymine.*|android studio.*|tabby|rio|wave)$", re.I)
-USTAWIENIA = re.compile(r"^(system settings|ustawienia systemowe|system preferences)$", re.I)
-WYSYLA = re.compile(r"wy[sś]lij|prze[sś]lij|wys[lł]a[cć]|\bsend\b|\breply\b|odpowiedz", re.I)
-DO_KOSZA = re.compile(r"kosz|\btrash\b|\bbin\b|delete|usu[nń]|\bjunk\b|\bspam\b", re.I)
-KONCZY_PROGRAM = re.compile(r"\bquit\b|zako[nń]cz\b", re.I)
-ZAMYKA_OKNO = re.compile(r"\b(close|zamknij|zamykani\w+|zamkni[eę]ci\w+)\b.{0,20}\b(window|okn\w+|tabs?|kart\w*|all|wszystk\w+)", re.I)
-ZAMYKA_W_MENU = re.compile(r"(^|› *)(close|zamknij)\b[^›]*$", re.I)
-PELNY_EKRAN = re.compile(r"full.?screen|pe[lł]n\w+ ekran", re.I)   # macOS przełączyłby użytkownikowi pulpit
-ODTWARZACZ = re.compile(r"player|odtwarzacz|\bvideo\b|\bwideo\b", re.I)
+                       r"pycharm.*|intellij.*|webstorm.*|phpstorm.*|goland.*|clion.*|rubymine.*|android studio.*|tabby|rio|wave|"
+                       r"contrase[nñ]as|acceso a llaveros|editor de scripts|atajos)$", re.I)
+USTAWIENIA = re.compile(r"^(system settings|ustawienia systemowe|system preferences|(?:ajustes|configuraci[oó]n|preferencias) del sistema)$", re.I)
+# Napisy z ekranu są w języku programu albo strony, a nie użytkownika, więc każda lista ma od razu trzy języki. „Enviados” to skrzynka, „borrador” to szkic.
+WYSYLA = re.compile(wszystkie(r"wy[sś]lij|prze[sś]lij|wys[lł]a[cć]|\bsend\b|\breply\b|odpowiedz", r"\bsubmit\b|\bforward (?:selected |this |the )?(?:message|e-?mail|to|as|all)\b",
+                              r"\b(?:re)?env[ií](?:ar\w*|[aeáé](?:me|nos|te|se|les?|l[oa]s?){0,2}[ns]?)\b|\bmand(?:ar\w*|[aeáé](?:me|nos|se|les?)?(?:l[oa]s?)?)\b|"
+                              r"\bresp[oó]nd(?:er\w*|[aeáé](?:me|nos|les?)?)\b|\bcontest(?:ar\w*|[aeáé](?:me|nos|les?)?)\b"), re.I)
+DO_KOSZA = re.compile(wszystkie(r"kosz|\btrash\b|\bbin\b|delete|usu[nń]|\bjunk\b|\bspam\b", r"\bremov(?:e|ing)\b|\beras(?:e|ing)\b|\bthrow\w* (?:\w+ ){0,3}?(?:away|out)\b",
+                                r"papelera|\bbasura\b|\belimin\w*|\bborra(?!dor)\w*|\bborr[eé]\w*|\bsuprim\w*|no desead\w*"), re.I)
+KONCZY_PROGRAM = re.compile(wszystkie(r"\bquit\b|zako[nń]cz\b", es=r"\bsalir\b"), re.I)
+# „Zakończ” na przycisku bywa i końcem programu, i końcem rozmowy, sprzedaży albo testu. Po angielsku i hiszpańsku to osobne słowa, a w menu nie znaczą końca programu.
+KONCZY_COS = re.compile(wszystkie(KONCZY_PROGRAM.pattern, r"finish\b|end(?=\W*$| (?:the |this |my )?(?:call|meeting|session|chat|conversation|task|process|turn|game|test|quiz|exam|trial|stream|live|broadcast|recording|listing|auction|now)\b)",
+                                  r"(?:finaliza|termina|acaba)(?:r\b|\W*$)"), re.I)
+ZAMYKA_OKNO = re.compile(r"\b(close|zamknij|zamykani\w+|zamkni[eę]ci\w+|cerrar|cierr[ae]|cerr[aá]|cierre)\b.{0,20}\b(window|okn\w+|tabs?|kart\w*|all|wszystk\w+|ventanas?|pesta[nñ]as?|solapas?|tod[oa]s?)", re.I)
+WYLOGOWUJE = re.compile(r"\b(?:cerrar|cierr[ae]|cerr[aá]) (?:\w+ ){0,3}sesi(?:[oó]n|ones)\b", re.I)   # „Cerrar sesión” zaczyna się jak zamykanie okna, a wylogowuje
+ZAMYKA_W_MENU = re.compile(r"(^|› *)(close|zamknij|cerrar(?! (?:\w+ ){0,3}sesi(?:[oó]n|ones)\b))\b[^›]*$", re.I)
+Z_MENU = re.compile(r"› *(?:post|transfer)\W*$", re.I)   # na przycisku poznaje je ryzyko.py jako całą nazwę, a w menu przed nazwą stoi droga
+PELNY_EKRAN = re.compile(r"full.?screen|pe[lł]n\w+ ekran|pantalla completa", re.I)   # macOS przełączyłby użytkownikowi pulpit
+ODTWARZACZ = re.compile(r"player|odtwarzacz|\bvideo\b|\bwideo\b|reproductor|\bv[ií]deo\b", re.I)
 URUCHAMIA = re.compile(r"\.(command|tool|sh|zsh|bash|py|rb|pl|js|app|pkg|mpkg|dmg|workflow|wflow|action|scptd?|applescript|shortcut|terminal|jar|prefpane|saver|mobileconfig)\b", re.I)
 RUSZA = ("public.executable", "public.shell-script", "com.apple.application")   # rodzaje plików, które system uruchamia, a nie pokazuje
 ODNOSNIKI = {".fileloc", ".inetloc", ".ftploc", ".webloc", ".url"}   # małe pliki z adresem w środku: otwierają stronę, której nikt nie ocenił, inny plik albo program
@@ -68,24 +79,26 @@ ODNOSNIKI = {".fileloc", ".inetloc", ".ftploc", ".webloc", ".url"}   # małe pli
 SKRYPTY = {"sh", "bash", "zsh", "csh", "ksh", "command", "tool"}
 SKRYPTY_RODZAJE = {"public.shell-script", "public.script", "public.unix-executable", "public.executable", "com.apple.terminal.shell-script"}
 PROGRAMY = tuple(os.path.realpath(os.path.expanduser(p)) for p in ("/Applications", "/System/Applications", "~/Applications"))
-WKLEJA = re.compile(r"\b(paste|wklej)", re.I)
+WKLEJA = re.compile(r"\b(paste|wklej|peg(?:ar|a|á|ue)\b)", re.I)
 # Dokumenty, które programy trzymają w Library: dyski w chmurze oraz załączniki z Maila i komunikatorów. Reszta, także w tych samych folderach, to ustawienia i sesje.
 DOKUMENTY_W_LIBRARY = re.compile(r".*?/Library/(?:(CloudStorage)|Mail|Messages/Attachments|Containers|Group Containers)/", re.I)
 ZALACZNIKI = {f".{k}" for k in "pdf txt rtf md csv doc docx xls xlsx ppt pptx pages numbers odt ods eml ics vcf png jpg jpeg heic gif webp tif tiff bmp svg mp3 m4a wav mp4 mov m4v epub".split()}
 NIE_PISZE = {tlo.rece.KLAWISZE[k] for k in ("tab", "escape", "home", "end", "pageup", "pagedown", "left", "right", "up", "down", *(f"f{n}" for n in range(1, 13)))}
-OTWIERA = re.compile(r"(^|› *)(open|otw[oó]rz)\b", re.I)
+OTWIERA = re.compile(r"(^|› *)(open|otw[oó]rz|abrir|abre)\b", re.I)
 # pole, w którym Enter wysyła, a nie przechodzi do nowej linii ani nie szuka
-POLE_WIADOMOSCI = re.compile(r"wiadomo|\bmessages?\b|\bimessage\b|\bsms\b|\breply\b|odpowied|\bprompt\b|komentarz|\bcomment|napisz|\bchat|\bczat|\bask\b|zapytaj", re.I)
-SZUKANIE_NA_POCZATKU = re.compile(r"\W*(szukaj|wyszuk|przeszuk|search|smart search|inteligentne pole wyszuk|znajd|find\b|filtr|filter)", re.I)
-SZUKANIE = re.compile(r"\b(szuka\w*|wyszuk\w*|search|find|filtr\w*|filter)\b", re.I)
-TRESC_LISTU = re.compile(r"\bbody\b|tre[sś][cć]", re.I)
+POLE_WIADOMOSCI = re.compile(wszystkie(r"wiadomo|\bmessages?\b|\bimessage\b|\bsms\b|\breply\b|odpowied|\bprompt\b|komentarz|\bcomment|napisz|\bchat|\bczat|\bask\b|zapytaj",
+                                       r"\banswers?\b|\bwrite\b|\bsay something\b", r"\bmensajes?\b|\brespuestas?\b|\brespond(?:er|e|a|é)\b|\bcomentar|\bescrib|\bpregunt|\bconversaci[oó]n"), re.I)
+SZUKANIE_NA_POCZATKU = re.compile(r"\W*(szukaj|wyszuk|przeszuk|search|smart search|inteligentne pole wyszuk|znajd|find\b|filtr|filter|busca(?:r|dor)?\b|b[uú]squeda\b|campo (?:de )?(?:texto )?(?:de )?b[uú]squeda|encontrar\b|encuentra\b)", re.I)
+SZUKANIE = re.compile(r"\b(szuka\w*|wyszuk\w*|search|find|filtr\w*|filter|buscar?|buscador|b[uú]squeda|encontrar|encuentra)\b", re.I)
+TRESC_LISTU = re.compile(r"\bbody\b|tre[sś][cć]|\bcuerpo\b|\bcontenido\b", re.I)
 NISKIE_POLE = 160        # wyższe pole wielowierszowe to dokument albo list: Enter robi w nim nową linię
 SAME_SIE_NACISKAJA = {"AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXSwitch", "AXDisclosureTriangle"}
 NACISKANE = SAME_SIE_NACISKAJA | {"AXMenuItem", "AXMenuButton", "AXPopUpButton"}   # z fokusem na nich Enter i spacja robią to samo co klik
 WIERSZE = {"AXRow", "AXCell"}
 JEDNA_LINIA = {"AXTextField", "AXComboBox", "AXSearchField"}
 NIE_DO_PISANIA = NACISKANE | WIERSZE | {"AXTable", "AXOutline", "AXList", "AXBrowser", "AXImage"}   # litera jest tu skrótem, np. „e” archiwizuje list
-W_CIEMNO = "na podstawie samego obrazu"   # po tych słowach poznaje się pytanie o klikanie tam, gdzie program nie mówi, co jest pod kursorem
+ZAMKNAC = tuple(p.split("{")[0] for p in (t("Pozwolić agentowi zamknąć okno {gdzie}?"), t("Pozwolić agentowi zamknąć program {program}?")))   # początki pytań o zamknięcie
+W_CIEMNO = t("na podstawie samego obrazu")   # po tych słowach poznaje się pytanie o klikanie tam, gdzie program nie mówi, co jest pod kursorem
 NA_NAZWE_S = 0.6       # tyle czeka, aż program poda nazwę tego, w co ma trafić klik
 MIEJSCE = 640, 400     # kawałek zrzutu dla sędziego trybu auto
 POD_KLIKIEM = 80, 30   # tyle na boki od kliku ma wyglądać tak samo, gdy sędzia już odpowiedział
@@ -261,14 +274,20 @@ def pytanie_o_krok(krok: dict, okno: Okno, nazwa: str, pole: dict | None, moje: 
     podpowiedź i napisy w środku. tresc: co jest w polu wiadomości, żeby było widać, co wyjdzie. domyslny: przycisk, który naciska Enter.
     uruchomi: dwuklik trafi w plik, który coś uruchamia, jakkolwiek się nazywa.
     Opis i znacznik od modelu mogą tylko dołożyć pytanie, nigdy go zdjąć."""
-    co, opis, gdzie = krok["co"], str(krok.get("opis") or ""), f"w programie {okno.aplikacja}"
+    co, opis, gdzie = krok["co"], str(krok.get("opis") or ""), t("w programie {program}", program=okno.aplikacja)
     tytul = re.sub(r"^\(\d+\)\s*", "", okno.tytul)  # licznik nieprzeczytanych zmienia się sam i nie jest nową treścią pytania
-    kto = f" („{tytul[:40]}”)" if tytul and tytul != okno.aplikacja else ""
-    wyslac = f"Pozwolić agentowi wysłać {gdzie}{kto}" + (f": „{' '.join(tresc.split())[:90]}”?" if tresc.strip() else "?")
+    w_oknie = t("{gdzie} („{tytul}”)", gdzie=gdzie, tytul=tytul[:40]) if tytul and tytul != okno.aplikacja else gdzie
+    wyslac = (t("Pozwolić agentowi wysłać {gdzie}: „{tresc}”?", gdzie=w_oknie, tresc=" ".join(tresc.split())[:90]) if tresc.strip() else
+              t("Pozwolić agentowi wysłać {gdzie}?", gdzie=w_oknie))
     pliki = okno.aplikacja == "Finder"
 
     def zamknac(caly_program: bool) -> str:
-        return "" if (moj_program if caly_program else moje) else f"Pozwolić agentowi zamknąć {'program ' + okno.aplikacja if caly_program else 'okno ' + gdzie + kto}?"
+        if moj_program if caly_program else moje:
+            return ""
+        return t("Pozwolić agentowi zamknąć program {program}?", program=okno.aplikacja) if caly_program else t("Pozwolić agentowi zamknąć okno {gdzie}?", gdzie=w_oknie)
+
+    def na_krok(krok: str) -> str:
+        return t("Pozwolić agentowi na krok „{krok}” {gdzie}?", krok=krok[:60], gdzie=gdzie)
 
     def nacisniecie(cel: str, rola: str = "", podrola: str = "", inaczej: str = "", menu: bool = False) -> str:
         """Jedna miara dla kliku, menu, skrótu z menu i Entera na przycisku."""
@@ -280,16 +299,16 @@ def pytanie_o_krok(krok: dict, okno: Okno, nazwa: str, pole: dict | None, moje: 
             return wyslac
         # długi wiersz to treść (list „Potwierdź zamówienie…”), a krótki bywa pozycją menu. Przed zamykaniem: „Zakończ zakup i zapłać” to nie koniec programu.
         nazwy = (opis,) if wiersz_listy and len(cel) > 40 else (opis, cel, "" if wiersz_listy else inaczej[:80])
-        if ryzyko.wazny_klik(*nazwy) or krok.get("wazny") or not menu and not wiersz_listy and KONCZY_PROGRAM.match(cel):
-            return f"Pozwolić agentowi kliknąć „{(cel or opis or 'ten przycisk')[:60]}” {gdzie}?"
+        if ryzyko.wazny_klik(*nazwy) or krok.get("wazny") or WYLOGOWUJE.search(cel) or menu and Z_MENU.search(cel) or not menu and not wiersz_listy and KONCZY_COS.match(cel):
+            return t("Pozwolić agentowi kliknąć „{co}” {gdzie}?", co=(cel or opis or t("ten przycisk"))[:60], gdzie=gdzie)
         if KONCZY_PROGRAM.search(cel) and menu:
             return zamknac(True)
         if podrola == "AXCloseButton" or ZAMYKA_OKNO.search(cel) or menu and ZAMYKA_W_MENU.search(cel):
             return zamknac(False)
         if USTAWIENIA.match(okno.aplikacja) and rola in tlo.PRZELACZNIKI:
-            return f"Pozwolić agentowi zmienić ustawienie „{(cel or opis)[:60]}”?"
+            return t("Pozwolić agentowi zmienić ustawienie „{co}”?", co=(cel or opis)[:60])
         if pliki and (co == "dwuklik" and (uruchomi or URUCHAMIA.search(cel)) or (menu or rola == "AXMenuItem") and OTWIERA.search(cel)):   # „Otwórz” spod prawego przycisku robi to samo
-            return f"Pozwolić agentowi otworzyć „{cel[:60]}” {gdzie}?"
+            return t("Pozwolić agentowi otworzyć „{co}” {gdzie}?", co=cel[:60], gdzie=gdzie)
         return ""
 
     if co == "menu":
@@ -297,7 +316,7 @@ def pytanie_o_krok(krok: dict, okno: Okno, nazwa: str, pole: dict | None, moje: 
     if co in ("klik", "dwuklik", "nacisnij"):
         if pytanie := nacisniecie(nazwa, rola, podrola, inaczej):
             return pytanie
-        return f"{okno.aplikacja} nie mówi agentowi, co jest pod kursorem. Pozwolić mu klikać tam {W_CIEMNO}?" if w_ciemno else ""
+        return t("{program} nie mówi agentowi, co jest pod kursorem. Pozwolić mu klikać tam {jak}?", program=okno.aplikacja, jak=W_CIEMNO) if w_ciemno else ""
     if co == "klawisze":
         kod, flagi = rozbierz(str(krok.get("tekst") or ""))
         cmd, shift, ctrl = (bool(flagi & tlo.rece.MODYFIKATORY[k]) for k in ("cmd", "shift", "ctrl"))
@@ -315,24 +334,27 @@ def pytanie_o_krok(krok: dict, okno: Okno, nazwa: str, pole: dict | None, moje: 
                 return wyslac
             if fokus in NACISKANE:
                 cel = str(pole.get("nazwa") or "")
-                return nacisniecie(cel, fokus, str(pole.get("podrola") or "")) or ("" if cel else f"Pozwolić agentowi nacisnąć przycisk bez nazwy {gdzie}{kto}?")
+                return nacisniecie(cel, fokus, str(pole.get("podrola") or "")) or ("" if cel else t("Pozwolić agentowi nacisnąć przycisk bez nazwy {gdzie}?", gdzie=w_oknie))
             if kod == RETURN and domyslny and (pytanie := nacisniecie(domyslny)):
                 return pytanie
             if kod == RETURN and pole is None and not domyslny:  # program nie mówi, gdzie jest kursor; gdy w oknie czeka wiadomość, to pewnie o nią chodzi
-                return wyslac if tresc.strip() else f"Pozwolić agentowi nacisnąć Enter {gdzie}{kto}?"
+                return wyslac if tresc.strip() else t("Pozwolić agentowi nacisnąć Enter {gdzie}?", gdzie=w_oknie)
         if fokus not in tlo.POLA and (kod in (klawisz["delete"], klawisz["forwarddelete"]) or shift and kod == klawisz["3"] and not cmd):  # „#” kasuje w Gmailu
-            return f"Pozwolić agentowi usunąć zaznaczoną rzecz {gdzie}{kto}?"
+            return t("Pozwolić agentowi usunąć zaznaczoną rzecz {gdzie}?", gdzie=w_oknie)
         if pliki and cmd and kod in (klawisz["o"], klawisz["down"]):
-            return f"Pozwolić agentowi otworzyć zaznaczoną rzecz {gdzie}{kto}?"
+            return t("Pozwolić agentowi otworzyć zaznaczoną rzecz {gdzie}?", gdzie=w_oknie)
         if ryzyko.wazny_klik(opis) or krok.get("wazny"):
-            return f"Pozwolić agentowi na krok „{(opis or krok.get('tekst') or '')[:60]}” {gdzie}?"
+            return na_krok(opis or str(krok.get("tekst") or ""))
         return ""
     if co == "przeciagnij":
+        rzecz = (nazwa or opis or t("tę rzecz"))[:50]
         if DO_KOSZA.search(f"{upuszcza_na} {opis}"):
-            return f"Pozwolić agentowi usunąć „{(nazwa or opis or 'tę rzecz')[:50]}” {gdzie}?"
+            return t("Pozwolić agentowi usunąć „{co}” {gdzie}?", co=rzecz, gdzie=gdzie)
+        if pliki and upuszcza_na:
+            return t("Pozwolić agentowi przenieść „{co}” do „{dokad}” {gdzie}?", co=rzecz, dokad=upuszcza_na[:40], gdzie=gdzie)
         if pliki:
-            return f"Pozwolić agentowi przenieść „{(nazwa or opis or 'tę rzecz')[:50]}”" + (f" do „{upuszcza_na[:40]}”" if upuszcza_na else "") + f" {gdzie}?"
-    return f"Pozwolić agentowi na krok „{(opis or co)[:60]}” {gdzie}?" if krok.get("wazny") else ""
+            return t("Pozwolić agentowi przenieść „{co}” {gdzie}?", co=rzecz, gdzie=gdzie)
+    return na_krok(opis or co) if krok.get("wazny") else ""
 
 
 # ---------- opisy dla modelu ----------
@@ -518,7 +540,7 @@ class Warsztat:
             if uruchamia(plik):
                 raise ZlyKrok("To program, skrypt albo plik z odnośnikiem. Przez okna go nie uruchamiasz; adres z odnośnika podaj wprost.")
             adres = os.path.realpath(plik) if plik.is_symlink() else str(plik)   # to, co zostało sprawdzone, a nie dowiązanie, które ktoś przestawi
-        self.na_krok(f"Otwieram {nazwa}")
+        self.na_krok(t("Otwieram {co}", co=nazwa))
         with zamek_programu(sciezka):  # dwóch agentów naraz wzięłoby to samo nowe okno za swoje
             return self._otworz(nazwa, sciezka, adres, nowe_okno)
 
@@ -770,7 +792,7 @@ class Warsztat:
         for wid, el in tlo.okna_ax(pid).items():
             if wid in p.wziete and wid in p.ramki:
                 tlo.ustaw_ramke(el, p.ramki[wid])
-        self.na_krok("Oddaję Ci okno")
+        self.na_krok(t("Oddaję Ci okno"))
 
     def odloz(self):
         """Koniec pracy: okna zostawione dla użytkownika idą do Docka, a nie na jego ekran, i własny ekran się wyłącza."""
@@ -834,7 +856,7 @@ class Warsztat:
 
     def zamknij(self, wid: int) -> str:
         o = self.okno(wid)
-        self.na_krok(f"Zamykam okno {o.aplikacja}")
+        self.na_krok(t("Zamykam okno {program}", program=o.aplikacja))
         el = tlo.okno_ax(o.pid, wid)
         guzik = tlo._atrybut(el, "AXCloseButton") if el is not None else None
         if guzik is None or not tlo.nacisnij(guzik):
@@ -988,7 +1010,7 @@ class Warsztat:
             if od_ruchu() > ODSZEDL_S:  # tylko zostawił okno na wierzchu i nic w nim nie robi
                 return
             if not powiedziane:
-                self.na_krok("Czekam, aż wyjdziesz z okna")
+                self.na_krok(t("Czekam, aż wyjdziesz z okna"))
                 powiedziane = True
             if time.time() > koniec:
                 raise Zajete("Użytkownik cały czas pracuje w tym oknie. Zrób, co się da, gdzie indziej, albo zakończ i powiedz, co zostało.")
@@ -1074,7 +1096,7 @@ class Warsztat:
                               moj_program=o.pid in self.uruchomione and set(self.okna_programu(o.pid)) <= self.moje,
                               w_ciemno=not nazwa and rola not in Z_NATURY_BEZ_NAZWY and wid not in self.w_ciemno, uruchomi=uruchomi)
         klawisz = rozbierz(str(krok.get("tekst") or ""))[0] if co == "klawisze" else None
-        if pytanie.startswith("Pozwolić agentowi zamknąć "):
+        if pytanie.startswith(ZAMKNAC):
             cele = ["zamknięcie okna"]
         elif co == "klawisze":
             cele = [nazwa] if klawisz not in (RETURN, SPACJA) else [domyslny or (str((pole or {}).get("nazwa") or "") or "Enter" if tresc.strip() else "")]
@@ -1152,11 +1174,22 @@ class Warsztat:
             raise TrzebaZgody(pytanie, self.o_co)
 
     def opis(self, krok: dict, e: dict | None) -> str:
-        nazwa = (nazwa_elementu(e) if e else "") or str(krok.get("opis") or "")
-        cudzyslow = f" „{nazwa[:36]}”" if nazwa else ""
-        return {"klik": f"Klikam{cudzyslow}", "nacisnij": f"Klikam{cudzyslow}", "dwuklik": f"Otwieram{cudzyslow}", "prawy": f"Prawy klik{cudzyslow}",
-                "pisz": f"Piszę „{tajemnice.ukryj(' '.join(str(krok.get('tekst') or '').split()))[:36]}”", "klawisze": f"Naciskam {krok.get('tekst')}",
-                "menu": f"Menu {str(krok.get('tekst') or '').replace('>', '›')}", "przewin": "Przewijam", "przeciagnij": f"Przeciągam{cudzyslow}"}.get(krok["co"], "")
+        co, nazwa, tekst = krok["co"], ((nazwa_elementu(e) if e else "") or str(krok.get("opis") or ""))[:36], str(krok.get("tekst") or "")
+        if co in ("klik", "nacisnij"):
+            return t("Klikam „{co}”", co=nazwa) if nazwa else t("Klikam")
+        if co == "dwuklik":
+            return t("Otwieram „{co}”", co=nazwa) if nazwa else t("Otwieram")
+        if co == "prawy":
+            return t("Prawy klik „{co}”", co=nazwa) if nazwa else t("Prawy klik")
+        if co == "przeciagnij":
+            return t("Przeciągam „{co}”", co=nazwa) if nazwa else t("Przeciągam")
+        if co == "pisz":
+            return t("Piszę „{tekst}”", tekst=tajemnice.ukryj(" ".join(tekst.split()))[:36])
+        if co == "klawisze":
+            return t("Naciskam {klawisze}", klawisze=tekst)
+        if co == "menu":
+            return t("Menu {droga}", droga=tekst.replace(">", "›"))
+        return t("Przewijam") if co == "przewin" else ""
 
     def wykonaj(self, wid: int, krok: dict, zgoda: str = "", raz: bool = False) -> str:
         """Jeden krok. Zwraca, co się stało; wyjątek, gdy się nie dało. TrzebaZgody: zapytaj użytkownika i zawołaj jeszcze raz z tym pytaniem jako zgodą.

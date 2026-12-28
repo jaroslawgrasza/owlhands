@@ -20,7 +20,7 @@ struct Przelacznik {
 
 enum Rzecz: Equatable {
     case guz(Int)               // skrzydła: 0 mikrofon, 1 kamera, 2 rozmowa, 3 ustawienia albo iks
-    case suwak(Int), przel(Int), plan(Int), planX(Int), agent(Int), agentX(Int), zywy(Int), zywyX(Int)
+    case suwak(Int), przel(Int), jezyk(Int), plan(Int), planX(Int), agent(Int), agentX(Int), zywy(Int), zywyX(Int)
     case x, mik                 // małe przyciski w prawym uchu, gdy wyspa jest zajęta
     case xs                     // iks w stopce pod widgetem: przerywa pracę, a widget zostaje
     case widget(Int), nie, tak, cofnij
@@ -68,7 +68,13 @@ struct Suwak {
         strona.cel = v.x > 0.60 ? 1 : 0; strona.krok(d)
     }
 }
-struct Przel { let klucz: String, nazwa: String; var wl = true, p = Spr(0, 0.30, 1), w = Spr(0, Tempo.nacisk), n = Spr(0, Tempo.palec) }
+struct Przel {
+    let klucz: String, nazwa: String
+    var wl = true, p = Spr(0, 0.30, 1), w = Spr(0, Tempo.nacisk), n = Spr(0, Tempo.palec)
+    var stoi: Bool { p.stoi && w.stoi && n.stoi }
+    mutating func na(_ nowy: Bool) { wl = nowy; p.cel = nowy ? 0 : 1 }
+    mutating func krok(_ d: F, naj: Bool, wcis: Bool) { p.krok(d); w.cel = wcis ? 1 : 0; w.krok(d); n.cel = naj ? 1 : 0; n.krok(d) }
+}
 struct Zaplanowane { let nr: Int; var kiedy: String, co: String, y: Spr, a = Spr(1, Tempo.wchodzi), j: Spr, n = Spr(0, Tempo.palec), nie = false }
 
 // Jeden krok pracy: co robi, a pod spodem co dokładnie w tej chwili klika.
@@ -80,7 +86,7 @@ struct Rzad {
 
 struct Pracownik { // agent w tle
     let nr: Int
-    var nazwa = "", krok = Podmiana("Zaczyna pracę"), etapow = 0, etap = 0, stan = "pracuje", odchodzi = false, wRzedzie = false
+    var nazwa = "", krok = Podmiana(tr("Zaczyna pracę")), etapow = 0, etap = 0, stan = "pracuje", odchodzi = false, wRzedzie = false
     var x = Spr(0, 0.46, 0.84), y = Spr(16, 0.46, 0.84), j = Spr(0, 0.3, 1), bl = Spr(0, 0.22, 1), pt = Spr(0, 0.32, 1), n = Spr(0, Tempo.palec)
     var wy = Spr(0, Tempo.ruch), a = Spr(1, Tempo.schodzi) // wiersz pod skrzydłami
     mutating func blysnij() { bl.v = 78 * (1 - ogr(bl.x)) } // najjaśniej jest po 0,035 s, a nie od razu w następnej klatce
@@ -94,7 +100,7 @@ struct Cofka {
     var etap = Etap.czeka, minelo: F = 0, od: F = 0, po: F = 0, stoi: F = 0, polknela = false
     var u = Spr(0, 0.10, 1), a = Spr(0, Tempo.wchodzi), gz = Spr(0, 0.30, 0.84), lj = Spr(0, 0.24, 1), n = Spr(0, Tempo.palec), wc = Spr(0, Tempo.nacisk)
     var w: F { szer(guzik, 14) + 32 }
-    static let przed = "Zapamiętuję: "
+    static let przed = tr("Zapamiętuję:") + " "
     let wiersze: [String]       // najwyżej dwa, obok przycisku
     var H: F { wiersze.count > 1 ? 58 : 38 }
 
@@ -122,7 +128,7 @@ struct Polykany {
 // Usłyszane słowo. Rozpoznawanie potrafi poprawić coś w środku zdania: słowa za tym miejscem dojeżdżają wtedy na nowe, zamiast przeskoczyć.
 // Każde pamięta dwa miejsca: w wierszu na wyspie i na taśmie w stopce pod widgetem.
 struct Slowo {
-    static let kreska = szer("„", 15, .regular), gasnie: F = 0.09
+    static let kreska = szer(String(Jezyk.cudzyslow.otwiera), 15, .regular), gasnie: F = 0.09
     let t: String, czyste: String, klucz: String, rzad: Int, szeroko: F // t: tak jak stoi na wyspie, z cudzysłowem na końcu; czyste: tak jak padło
     private(set) var x: Jazda, xt: Jazda                                 // miejsce w wierszu i na taśmie
     var od: F = 0, a: F = 1
@@ -186,10 +192,10 @@ final class Dziupla {
     enum Tresc: Equatable { case nic, slowa(Int), praca(Int), odp(Int), pyta(Int), decyzja(Int), przerwane(Int), widget(Int), podglad, skrzydla, panel }
 
     static let pracaW: F = 446, L: F = -223 + 22, R: F = 223 - 22, gy: F = 16, gh: F = 46
-    static let tor = CGRect(x: -133, y: 0, width: 376, height: 30), przelY: F = 326, planY: F = 377, planH: F = 36
+    static let tor = CGRect(x: -133, y: 0, width: 376, height: 30), przelY: F = 326, jezykY: F = 372, planY: F = 423, planH: F = 36
     static func rzad(_ i: Int) -> F { 106 + 43 * F(i) }
     // Przełączniki stoją w jednym rzędzie od brzegu do brzegu suwaków. Każdy jest tak szeroki, jak jego nazwa, a to, co zostaje, dzielą po równo.
-    static let nazwyPrzel = ["Uczy się", "Wieści z sesji", "Dźwięki", "Widzi ekran"]
+    static let nazwyPrzel = [tr("Uczy się"), tr("Wieści z sesji"), tr("Dźwięki"), tr("Widzi ekran")]
     private static let polaPrzel: [(x: F, w: F)] = {
         let nazwy = nazwyPrzel.map { szer($0, 14) }, zapas = (486 - 8 * F(nazwy.count - 1) - nazwy.reduce(0, +)) / F(nazwy.count)
         var x: F = -243
@@ -197,6 +203,8 @@ final class Dziupla {
     }()
     static func przelX(_ i: Int) -> F { polaPrzel[i].x }
     static func przelW(_ i: Int) -> F { polaPrzel[i].w }
+    static let jezykW: F = 162 // trzy równe miejsca na jednej płytce, od brzegu do brzegu
+    static func jezykX(_ i: Int) -> F { -243 + jezykW * F(i) }
     static func suwX(_ v: F) -> F { tor.minX + tor.height / 2 + v * (tor.width - tor.height) }
     static func wierszX(_ i: Int) -> F { 97 + 45 * F(i) } // agenci i minutniki pod skrzydłami
 
@@ -254,13 +262,14 @@ final class Dziupla {
 
     // ---- ustawienia ----
     var suwaki: [Suwak] = [
-        Suwak("sluch", "Słuch", 0.66) { $0 < 0.25 ? "tylko głośno" : $0 < 0.5 ? "zwykły głos" : $0 < 0.8 ? "cichy głos" : "nawet szept" },
-        Suwak("cierpliwosc", "Cierpliwość", 0.28) { String(format: "%.1f s", Double(0.5 + 2.5 * $0)).replacingOccurrences(of: ".", with: ",") },
-        Suwak("namysl", "Namysł", 0.25, 5) { ["szybko", "normalnie", "dłużej", "długo", "najdłużej"][Int(($0 * 4).rounded())] },
-        Suwak("pytania", "Ostrożność", 1 / 3, 4) { ["tryb auto", "pyta przy ryzyku", "pyta przy zmianach", "pyta zawsze"][Int(($0 * 3).rounded())] },
-        Suwak("glos", "Głos", 1) { "\(Int(($0 * 100).rounded()))%" }]
+        Suwak("sluch", tr("Słuch"), 0.66) { $0 < 0.25 ? tr("tylko głośno") : $0 < 0.5 ? tr("zwykły głos") : $0 < 0.8 ? tr("cichy głos") : tr("nawet szept") },
+        Suwak("cierpliwosc", tr("Cierpliwość"), 0.28) { ulamek(Double(0.5 + 2.5 * $0)) + " s" },
+        Suwak("namysl", tr("Namysł"), 0.25, 5) { [tr("szybko"), tr("normalnie"), tr("dłużej"), tr("długo"), tr("najdłużej")][Int(($0 * 4).rounded())] },
+        Suwak("pytania", tr("Ostrożność"), 1 / 3, 4) { [tr("tryb auto"), tr("pyta przy ryzyku"), tr("pyta przy zmianach"), tr("pyta zawsze")][Int(($0 * 3).rounded())] },
+        Suwak("glos", tr("Głos"), 1) { "\(Int(($0 * 100).rounded()))%" }]
     var przelaczniki = [Przel(klucz: "uczy", nazwa: nazwyPrzel[0]), Przel(klucz: "wiesci", nazwa: nazwyPrzel[1]), Przel(klucz: "dzwieki", nazwa: nazwyPrzel[2]),
                         Przel(klucz: "widzi", nazwa: nazwyPrzel[3], wl: false, p: Spr(1, 0.30, 1))]
+    var jezyki = Jezyk.nazwy.map { let mowi = $0.kod == Jezyk.teraz; return Przel(klucz: $0.kod, nazwa: $0.nazwa, wl: mowi, p: Spr(mowi ? 0 : 1, 0.30, 1)) }
     var plany: [Zaplanowane] = []
 
     // ---- skrzydła, panel, mysz ----
@@ -347,7 +356,7 @@ final class Dziupla {
             if maCofke { zmien(wez) } else { wez() }
             return
         case "cofnij":
-            let q = Cofka(nr: nr ?? 0, tekst: sierotki(tekst), pamiec: tak("pamiec"), guzik: w["przycisk"] as? String ?? (tak("pamiec") ? "Nie zapamiętuj" : "Cofnij"),
+            let q = Cofka(nr: nr ?? 0, tekst: sierotki(tekst), pamiec: tak("pamiec"), guzik: w["przycisk"] as? String ?? (tak("pamiec") ? tr("Nie zapamiętuj") : tr("Cofnij")),
                           ile: F(w["ile"] as? Double ?? 5), potem: sierotki(w["potem"] as? String ?? ""))
             if skrz, !panel, !zajeta { zmien { cofki.append(q); skrz = false } } else { cofki.append(q) } // zajmuje miejsce listy agentów, więc ona najpierw schodzi
             return
@@ -402,7 +411,7 @@ final class Dziupla {
         case "dziala":
             naZywo = false
             punktX = (w["x"] as? Double).map { F($0) }
-            if tak("mysli") || tekst.hasPrefix("Zastanawiam się") {
+            if tak("mysli") || tekst.hasPrefix(tr("Zastanawiam się")) {
                 if pisana { zwinO = T + 30; return } // światło na końcu odpowiedzi już mówi, że Sowa myśli dalej
                 if faza == nil, widget != nil, !panel, !stary { return }
                 zmien { if rz.isEmpty { wejdz(.mysli) } else { namysl = true; wejdz(maPlan ? .plan : .robi) } }
@@ -654,6 +663,7 @@ final class Dziupla {
         for i in suwaki.indices { if i != trzymaSuwak, let v = w[suwaki[i].klucz] as? Double { suwaki[i].v.cel = ogr(F(v)) } }
         // Oko przy „Widzi ekran” nie udaje: gdy ekran śpi, jest zablokowany albo macOS nie oddaje obrazu, jest tylko przymknięte.
         for i in przelaczniki.indices { if let v = w[przelaczniki[i].klucz] as? Bool { przelaczniki[i].wl = v; przelaczniki[i].p.cel = !v ? 1 : przelaczniki[i].klucz == "widzi" && w["patrzy"] as? Bool == false ? 0.8 : 0 } }
+        if let j = w["jezyk"] as? String { wybierzJezyk(j) }
         guard let lista = w["plany"] as? [[String: Any]] else { return }
         var nowe: [Zaplanowane] = []
         for q in lista.prefix(5) {
@@ -665,6 +675,12 @@ final class Dziupla {
         // To, czego już nie ma, schodzi tak samo jak po iksie, zamiast zniknąć w jednej klatce.
         for var q in plany where !nowe.contains(where: { $0.nr == q.nr }) && panelWidac { q.nie = true; q.a.tempo(Tempo.schodzi); q.a.cel = 0; nowe.append(q) }
         plany = nowe
+    }
+
+    // Oko otwiera się przy jednym języku naraz. Sama wyspa mówi po staremu, dopóki Owlhands nie wstanie w nowym.
+    private func wybierzJezyk(_ kod: String) {
+        guard jezyki.contains(where: { $0.klucz == kod }) else { return }
+        for i in jezyki.indices { jezyki[i].na(jezyki[i].klucz == kod) }
     }
 
     private func wezAgentow(_ w: [String: Any]) {
@@ -880,6 +896,7 @@ final class Dziupla {
         if panel {
             for i in suwaki.indices where abs(y - Self.rzad(i)) < 20 && x > Self.tor.minX - 8 && x < Self.tor.maxX + 8 { return .suwak(i) }
             if abs(y - Self.przelY) < 20 { for i in przelaczniki.indices where x > Self.przelX(i) - 4 && x < Self.przelX(i) + Self.przelW(i) + 4 { return .przel(i) } }
+            if abs(y - Self.jezykY) < 20, abs(x) < 243 { return .jezyk(min(jezyki.count - 1, Int((x + 243) / Self.jezykW))) }
             for (i, q) in plany.enumerated() where !q.nie && abs(y - q.y.x) < Self.planH / 2 && abs(x) < 248 { return x > 208 ? .planX(i) : .plan(i) }
         } else {
             for i in agenci.indices where !agenci[i].odchodzi && abs(y - agenci[i].wy.x - 8) < 22 && abs(x) < 252 { return x > 206 ? .agentX(i) : .agent(i) }
@@ -956,8 +973,12 @@ final class Dziupla {
             zmien { panel.toggle(); skrz = true }
             gra(panel ? .wyplyw : .zamknij, 0, 0); stuknij(); if !panel { pozaOd = 0 }; wyslij(["t": "panel", "otwarty": panel])
         case .przel(let i):
-            przelaczniki[i].wl.toggle(); przelaczniki[i].p.cel = przelaczniki[i].wl ? 0 : 1
+            przelaczniki[i].na(!przelaczniki[i].wl)
             gra(.klik, 0, 0); stuknij(); wyslij(["t": "ustaw", "co": przelaczniki[i].klucz, "v": przelaczniki[i].wl])
+        case .jezyk(let i):
+            guard !jezyki[i].wl else { return }
+            wybierzJezyk(jezyki[i].klucz)
+            gra(.klik, 0, 0); stuknij(); wyslij(["t": "ustaw", "co": "jezyk", "v": jezyki[i].klucz])
         case .planX(let i): plany[i].nie = true; plany[i].a.tempo(Tempo.schodzi); plany[i].a.cel = 0; gra(.klik, 0, 0); wyslij(["t": "plan_usun", "nr": plany[i].nr])
         case .agentX(let i): guard !agenci[i].odchodzi else { return }; wyslij(["t": "agent_stop", "nr": agenci[i].nr]); agenci[i].odchodzi = true; agenci[i].stan = "stop"; laska = 1.4; gra(.klik, 0, 0)
         case .zywyX(let i):
@@ -1112,7 +1133,7 @@ final class Dziupla {
         var cw = notch.width, ch: F = 32
         if bl >= 0, !zajeta { cw = miedzy(250, 300, bl); ch = miedzy(62, 118, bl) }
         else if zajeta { cw = szerTresci; ch = wysokosc(f) + (maCofke ? cofki[0].H : 0) }
-        else if panel { let ile = plany.filter { !$0.nie }.count; cw = skrzW; ch = 365 + (ile > 0 ? F(ile) * Self.planH + 8 : 0) }
+        else if panel { let ile = plany.filter { !$0.nie }.count; cw = skrzW; ch = 411 + (ile > 0 ? F(ile) * Self.planH + 8 : 0) }
         else if skrz { let ile = agenci.filter { !$0.odchodzi }.count + zywe.count; cw = skrzW; ch = ile > 0 ? Self.wierszX(ile - 1) + 40 : 78 }
         else if !agenci.isEmpty || !zywe.isEmpty { cw = notch.width + max(124, 2 * (30 + 15 * F(agenci.count) + zywe.reduce(0) { $0 + $1.szerUcha + 6 })) }
         else if pokazUcho { cw = notch.width + 96 }
@@ -1137,7 +1158,7 @@ final class Dziupla {
         }
         for i in 0..<4 { naj[i].cel = k == .guz(i) ? 1 : 0; naj[i].krok(d); wc[i].cel = wcis && trzymana == .guz(i) ? 1 : 0; wc[i].krok(d) }
         iks.cel = panel ? 1 : 0; iks.krok(d); okoK.cel = kamera.wl ? 0 : 1; okoK.krok(d)
-        let nowyPod = !skrzWidac || !schodzi.isEmpty ? "" : k == .guz(0) ? (mikrofon.wl ? "Wycisz mikrofon" : "Włącz mikrofon") : k == .guz(1) ? (kamera.wl ? "Wyłącz kamerę" : "Włącz kamerę") : k == .guz(2) ? (rozmowa.wl ? "Skończ rozmowę" : "Zacznij rozmowę") : ""
+        let nowyPod = !skrzWidac || !schodzi.isEmpty ? "" : k == .guz(0) ? (mikrofon.wl ? tr("Wycisz mikrofon") : tr("Włącz mikrofon")) : k == .guz(1) ? (kamera.wl ? tr("Wyłącz kamerę") : tr("Włącz kamerę")) : k == .guz(2) ? (rozmowa.wl ? tr("Skończ rozmowę") : tr("Zacznij rozmowę")) : ""
         if !nowyPod.isEmpty, nowyPod != podT { if pod.x < 0.05 { podT = nowyPod } else { pod.cel = 0 } }
         if nowyPod == podT, !nowyPod.isEmpty { pod.cel = 1 }
         if nowyPod.isEmpty { pod.cel = 0 }
@@ -1153,10 +1174,8 @@ final class Dziupla {
                 if suwaki[i].zegar >= 0.5 + 2.5 * suwaki[i].v.cel { suwaki[i].zegar = -1; mrug = 0 } else { suwaki[i].od = 0 }
             }
         }
-        for i in przelaczniki.indices {
-            przelaczniki[i].p.krok(d); przelaczniki[i].w.cel = wcis && trzymana == .przel(i) ? 1 : 0; przelaczniki[i].w.krok(d)
-            przelaczniki[i].n.cel = k == .przel(i) ? 1 : 0; przelaczniki[i].n.krok(d)
-        }
+        for i in przelaczniki.indices { przelaczniki[i].krok(d, naj: k == .przel(i), wcis: wcis && trzymana == .przel(i)) }
+        for i in jezyki.indices { jezyki[i].krok(d, naj: k == .jezyk(i), wcis: wcis && trzymana == .jezyk(i)) }
         var y = Self.planY
         for i in plany.indices {
             if !plany[i].nie { plany[i].y.cel = y; y += Self.planH }
@@ -1595,7 +1614,7 @@ final class Dziupla {
         for (n, q) in [W, widac, oy, os, wUchu, odBrzegu, wx, wy, obr, zr, pow[0], pow[1], dz, pyta, ot, paszcza, iks, glos, okoK, pod, roz, cyt, aPod, aPaski, jasnoSlow, mglaTasmy, wierszyStopki, maleX, maleM, maleXS, odsun, najX, najM, najXS].enumerated() where !q.stoi { return "sprężyna \(n)" }
         for i in 0..<4 where !naj[i].stoi || !wc[i].stoi { return "przycisk" }
         if !plyn.stoi || !tasma.stoi || !sw.isEmpty { return "brzeg" }
-        if panel, od < 0.9 || suwaki.contains(where: { !$0.v.stoi || !$0.guma.stoi || !$0.roz.stoi || $0.zegar >= 0 }) || przelaczniki.contains(where: { !$0.p.stoi || !$0.n.stoi || !$0.w.stoi }) || plany.contains(where: { !$0.a.stoi || !$0.y.stoi || !$0.n.stoi }) { return "ustawienia" }
+        if panel, od < 0.9 || suwaki.contains(where: { !$0.v.stoi || !$0.guma.stoi || !$0.roz.stoi || $0.zegar >= 0 }) || (przelaczniki + jezyki).contains(where: { !$0.stoi }) || plany.contains(where: { !$0.a.stoi || !$0.y.stoi || !$0.n.stoi }) { return "ustawienia" }
         if agenci.contains(where: { !$0.x.stoi || !$0.y.stoi || !$0.j.stoi || !$0.bl.stoi || !$0.pt.stoi || !$0.a.stoi || !$0.wy.stoi || !$0.n.stoi || !$0.krok.stoi }) || zywe.contains(where: { $0.rusza }) { return "uszy" }
         return nil
     }
@@ -1638,18 +1657,19 @@ final class Dziupla {
         var w: [DlaCzytnika] = []
         let skrzydla = skrzWidac, zapas = CGRect(x: -notch.width / 2, y: -dy, width: notch.width, height: notch.height)
         func pole(_ i: Int) -> CGRect { skrzydla ? CGRect(x: guz[i].x, y: Self.gy, width: guz[i].w, height: Self.gh) : zapas }
-        for (i, q) in [("mikrofon", "Wycisz mikrofon Owlhands", "Mikrofon Owlhands jest wyciszony"), ("kamera", "Wyłącz kamerę Owlhands", "Kamera Owlhands jest wyłączona"),
-                       ("rozmowa", "Skończ rozmowę na głos z Owlhands", "Rozmowa na głos z Owlhands jest wyłączona")].enumerated() {
+        for (i, q) in [("mikrofon", tr("Wycisz mikrofon Owlhands"), tr("Mikrofon Owlhands jest wyciszony")), ("kamera", tr("Wyłącz kamerę Owlhands"), tr("Kamera Owlhands jest wyłączona")),
+                       ("rozmowa", tr("Skończ rozmowę na głos z Owlhands"), tr("Rozmowa na głos z Owlhands jest wyłączona"))].enumerated() {
             let tylkoCzlowiek = wlacza(.guz(i))
             w.append(.init(id: q.0, nazwa: tylkoCzlowiek ? q.2 : q.1, rola: tylkoCzlowiek ? .staticText : .button, pole: pole(i), nacisnij: tylkoCzlowiek ? nil : .guz(i)))
         }
-        w.append(.init(id: "ustawienia", nazwa: panel ? "Zamknij ustawienia Owlhands" : "Ustawienia Owlhands", rola: .button, pole: pole(3), nacisnij: .guz(3)))
+        w.append(.init(id: "ustawienia", nazwa: panel ? tr("Zamknij ustawienia Owlhands") : tr("Ustawienia Owlhands"), rola: .button, pole: pole(3), nacisnij: .guz(3)))
         if panelWidac {
             for (i, s) in suwaki.enumerated() { w.append(.init(id: s.klucz, nazwa: s.nazwa, rola: .slider, pole: Self.tor.offsetBy(dx: 0, dy: Self.rzad(i) - 15), wartosc: s.opis(ogr(s.v.cel)), suwak: i)) }
             for (i, p) in przelaczniki.enumerated() { w.append(.init(id: p.klucz, nazwa: p.nazwa, rola: .checkBox, pole: CGRect(x: Self.przelX(i), y: Self.przelY - 19, width: Self.przelW(i), height: 38), wartosc: p.wl ? 1 : 0, nacisnij: wlacza(.przel(i)) ? nil : .przel(i))) }
-            for (i, q) in plany.enumerated() where !q.nie { w.append(.init(id: "plan\(q.nr)", nazwa: "Usuń z planu: \(q.kiedy), \(q.co)", rola: .button, pole: CGRect(x: 208, y: q.y.cel - 18, width: 43, height: 36), nacisnij: .planX(i))) }
+            for (i, j) in jezyki.enumerated() { w.append(.init(id: "jezyk " + j.klucz, nazwa: j.nazwa, rola: .radioButton, pole: CGRect(x: Self.jezykX(i), y: Self.jezykY - 19, width: Self.jezykW, height: 38), wartosc: j.wl ? 1 : 0, nacisnij: .jezyk(i))) }
+            for (i, q) in plany.enumerated() where !q.nie { w.append(.init(id: "plan\(q.nr)", nazwa: tr("Usuń z planu: {kiedy}, {co}", ["kiedy": q.kiedy, "co": q.co]), rola: .button, pole: CGRect(x: 208, y: q.y.cel - 18, width: 43, height: 36), nacisnij: .planX(i))) }
         }
-        if skrzydla, !panel { for (i, a) in agenci.enumerated() where !a.odchodzi { w.append(.init(id: "agent\(a.nr)", nazwa: "Zatrzymaj: \(a.nazwa). \(a.krok.t)", rola: .button, pole: CGRect(x: 206, y: a.wy.cel - 14, width: 45, height: 44), nacisnij: .agentX(i))) } }
+        if skrzydla, !panel { for (i, a) in agenci.enumerated() where !a.odchodzi { w.append(.init(id: "agent\(a.nr)", nazwa: tr("Zatrzymaj: {nazwa}. {krok}", ["nazwa": a.nazwa, "krok": a.krok.t]), rola: .button, pole: CGRect(x: 206, y: a.wy.cel - 14, width: 45, height: 44), nacisnij: .agentX(i))) } }
         let bok = W.cel / 2, cala = CGRect(x: -bok, y: 32, width: W.cel, height: max(0, plyn.cel - dy - 32))
         func praca() -> String { rz.indices.contains(max(0, krok)) ? rz[max(0, krok)].t.t + (rz[max(0, krok)].pod.t.isEmpty ? "" : ". " + rz[max(0, krok)].pod.t) : "" }
         func zdanie(_ f: Faza?) -> String {
@@ -1659,18 +1679,18 @@ final class Dziupla {
             case .plan, .robi: praca()
             case .slychac, .mysli: maRobione ? uslyszane + ". " + robione.t : uslyszane
             case .widget: widget?.opis ?? ""
-            case .przerwane: "Przerwane"
+            case .przerwane: tr("Przerwane")
             default: ""
             }
         }
         let tekst = zdanie(naWierzchu)
         if !tekst.isEmpty { w.append(.init(id: "tekst", nazwa: tekst, rola: .staticText, pole: cala, wartosc: tekst)) }
         if let stopka, !zdanie(stopka).isEmpty { w.append(.init(id: "stopka", nazwa: zdanie(stopka), rola: .staticText, pole: CGRect(x: -bok, y: plyn.cel - dy - 34, width: W.cel, height: 34), wartosc: zdanie(stopka))) }
-        if naWierzchu == .pyta, zgoda == nil { w.append(.init(id: "nie", nazwa: "Nie", rola: .button, pole: guzNie, nacisnij: .nie)); w.append(.init(id: "tak", nazwa: "Tak", rola: .staticText, pole: guzTak, wartosc: "Tak")) }
+        if naWierzchu == .pyta, zgoda == nil { w.append(.init(id: "nie", nazwa: tr("Nie"), rola: .button, pole: guzNie, nacisnij: .nie)); w.append(.init(id: "tak", nazwa: tr("Tak"), rola: .staticText, pole: guzTak, wartosc: tr("Tak"))) }
         if naWierzchu == .widget { for q in widget?.guziki ?? [] { w.append(.init(id: "widget\(q.nr)", nazwa: q.napis, rola: .button, pole: q.pole, nacisnij: .widget(q.nr))) } }
         if maCofke, let q = cofki.first, q.etap == .czeka { w.append(.init(id: "cofnij", nazwa: q.guzik + ". " + q.tekst, rola: .button, pole: CGRect(x: cofkaR - q.w, y: cofkaY - 17, width: q.w, height: 34), nacisnij: .cofnij)) }
-        if maXS { w.append(.init(id: "xs", nazwa: faza == .odp ? "Schowaj odpowiedź" : "Przerwij", rola: .button, pole: CGRect(x: xStopki.x - 12, y: xStopki.y - 12, width: 24, height: 24), nacisnij: .xs)) }
-        if maX { w.append(.init(id: "x", nazwa: naWierzchu != .widget && (trwaPraca || faza == .mysli) ? "Przerwij" : "Zamknij", rola: .button, pole: CGRect(x: bok - 39, y: uchoY - 12, width: 24, height: 24), nacisnij: .x)) }
+        if maXS { w.append(.init(id: "xs", nazwa: faza == .odp ? tr("Schowaj odpowiedź") : tr("Przerwij"), rola: .button, pole: CGRect(x: xStopki.x - 12, y: xStopki.y - 12, width: 24, height: 24), nacisnij: .xs)) }
+        if maX { w.append(.init(id: "x", nazwa: naWierzchu != .widget && (trwaPraca || faza == .mysli) ? tr("Przerwij") : tr("Zamknij"), rola: .button, pole: CGRect(x: bok - 39, y: uchoY - 12, width: 24, height: 24), nacisnij: .x)) }
         return w
     }
 

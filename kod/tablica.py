@@ -15,14 +15,21 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from jezyk import J, wg
+
 KLOCKOW, WIERSZY, PUNKTOW, GUZIKOW, OPCJI = 4, 12, 24, 6, 6
 # Tyle znaków najwyżej: dłuższy napis i tak nie ma się gdzie zmieścić, a ucięty po całym słowie dalej da się przeczytać.
 NAJDLUZSZE = {"tekst": 300, "drobny": 160, "uwaga": 160, "punkt": 160, "pozycja": 80, "liczba": 40, "opis": 80, "nazwa": 60, "wartosc": 60, "napis": 40, "jednostka": 16, "x": 16}
 KRESKI, MINUS = "-" + chr(8211) + chr(8212), chr(8722)   # w zakresie i na początku punktu model stawia raz dywiz, raz półpauzę
 ZM = r"[^\W\d]\w*"
-LICZBA = rf"[-+{MINUS}]?\d+(?: \d{{3}}(?!\d))*(?:[.,]\d+)?"
-ZAKRES = re.compile(rf"(?:\bod\s+)?({LICZBA})\s*%?\s*(?:\.{{2,}}|…|[{KRESKI}]|do\b)\s*({LICZBA})", re.I)
-KROK, ROWNE = re.compile(rf"\b(?:co|krok)\s*({LICZBA})", re.I), re.compile(rf"=\s*({LICZBA})")
+# „1,200” po angielsku i „1.200.000” po hiszpańsku to tysiące. Samo „1.200” po hiszpańsku zostaje ułamkiem, bo model częściej pisze tak kurs niż tysiąc dwieście.
+_TYSIACE = wg(pl="", en=r"\d{1,3}(?:,\d{3})+(?![\d,])(?:\.\d+)?|", es=r"\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}(?!\d)|")
+LICZBA = rf"[-+{MINUS}]?\d+(?: \d{{3}}(?!\d))*(?:[.,]\d+)?" if J == "pl" else rf"[-+{MINUS}]?(?:{_TYSIACE}\d+(?: \d{{3}}(?!\d))*(?:[.,]\d+)?)"
+# Umówiony zapis jest jeden („2..10”, „krok 5”), ale model pisze czasem słowami, a wtedy w języku rozmowy
+ZAKRES = re.compile(rf"(?:\b{wg(pl='od', en='(?:od|from)', es='(?:od|de|desde)')}\s+)?({LICZBA})\s*%?\s*(?:\.{{2,}}|…|[{KRESKI}]|{wg(pl='do', en='(?:do|to)', es='(?:do|a|hasta)')}\b)\s*({LICZBA})", re.I)
+KROK, ROWNE = re.compile(rf"\b(?:{wg(pl='co|krok', en='co|krok|every|step', es='co|krok|cada|paso')})\s*({LICZBA})", re.I), re.compile(rf"=\s*({LICZBA})")
+_CUDZ = ' „”"' if J == "pl" else ' „“”"«»'
+_KWOTA = re.compile(rf"([-+{MINUS}]?)([$€£])\s?((?:{_TYSIACE}\d+(?:[.,]\d+)?))")
 WZOR = re.compile(r"\{\0*\}")   # w masce: wnętrze wzoru to same zera
 NAPIS = re.compile("\"[^\"]*\"|'[^']*'|\x60[^\x60]*\x60")
 STRZALKA = re.compile(rf"\s*(=>|[{KRESKI}]+>|→|⇒)\s*")
@@ -31,6 +38,9 @@ SLOWA = {"suwak": "suwak", "slider": "suwak", "licznik": "licznik", "stepper": "
          "slupki": "slupki", "pierscien": "pierscien", "obraz": "obraz", "obrazek": "obraz", "zdjecie": "obraz"}
 STEROWANE = ("suwak", "licznik", "przelacznik", "wybor")   # klocki, którymi użytkownik sam ustawia zmienną
 TAK, NIE = {"tak", "true", "1", "on", "yes", "wl", "wlaczony", "wlaczone", "wlaczona"}, {"nie", "false", "0", "off", "no", "wyl", "wylaczony", "wylaczone", "wylaczona"}
+TAK |= wg(pl=set(), en={"enabled"}, es={"si", "activado", "activada", "encendido", "encendida"})
+NIE |= wg(pl=set(), en={"disabled"}, es={"desactivado", "desactivada", "apagado", "apagada"})
+LOGICZNE = {"tak", "nie", "true", "false"} | wg(pl=set(), en={"yes", "no"}, es={"si", "no"})
 # Nazwy, które notch zna sam: funkcje i stałe z Math, liczniki listy i to, co w JavaScripcie jest zawsze.
 ZNANE = set("""abs acos acosh asin asinh atan atan2 atanh cbrt ceil clz32 cos cosh exp expm1 floor fround hypot imul log log10 log1p log2 max min pow random round sign sin sinh
 sqrt tan tanh trunc E LN10 LN2 LOG10E LOG2E PI SQRT1_2 SQRT2 suma srednia zrobione wszystkie true false null undefined NaN Infinity Math Number String Boolean Array Object
@@ -49,8 +59,16 @@ def bez(t: str) -> str:
 
 
 def _na_liczbe(t: str) -> int | float:
-    v = float(t.replace(" ", "").replace(MINUS, "-").replace(",", "."))
+    t = t.replace(" ", "").replace(MINUS, "-")
+    if _TYSIACE and re.fullmatch(rf"[-+]?(?:{_TYSIACE[:-1]})", t):
+        t = t.replace(wg(pl="", en=",", es="."), "")
+    v = float(t.replace(",", "."))
     return int(v) if v.is_integer() else v
+
+
+def _waluta_za(t: str) -> str:
+    """„$3.40” -> „3.40 $”, bo tak czytamy wszystkie liczby. Po polsku waluta i tak stoi za liczbą."""
+    return t if J == "pl" else _KWOTA.sub(r"\1\3 \2", t)
 
 
 def _koniec(t: str, i: int) -> int:
@@ -192,6 +210,8 @@ def _suwak(rodzaj: str, t: str) -> dict | None:
     zm, (przed, _, nazwa) = m[1], m[2].partition(":")
     if "=" not in przed and not ZAKRES.search(przed):   # „suwak osoby: 2..10 = 4”
         przed, nazwa = nazwa, ""
+    if J != "pl" and (w := _KWOTA.search(przed)):   # „$2.50..$5.50 = $3.40”
+        przed = _KWOTA.sub(r"\1\3", przed) + " " + w[2]
     zakres, teraz = ZAKRES.search(przed), ROWNE.search(przed)
     if zakres is None and teraz is None:
         return None
@@ -201,7 +221,7 @@ def _suwak(rodzaj: str, t: str) -> dict | None:
     wartosc, reszta = min(do, max(od, _na_liczbe(teraz[1]))) if teraz else od, przed[zakres.end():] if zakres else przed
     krok, miejsca = _na_liczbe(k[1]) if (k := KROK.search(reszta)) else 0, max(len(str(v).partition(".")[2]) for v in (od, do, wartosc))
     jednostka = " ".join(dict.fromkeys(ROWNE.sub(" ", KROK.sub(" ", reszta)).replace("=", " ").strip(" ,;()").split()))
-    nazwa = nazwa.strip(' „”"') or ROWNE.sub(" ", przed[:zakres.start()] if zakres else "").strip(' „”",') or zm.replace("_", " ").capitalize()
+    nazwa = nazwa.strip(_CUDZ) or ROWNE.sub(" ", przed[:zakres.start()] if zakres else "").strip(_CUDZ + ',') or zm.replace("_", " ").capitalize()
     return {rodzaj: zm, "od": od, "do": do, "krok": krok if krok > 0 else round(0.1 ** miejsca, miejsca) if miejsca else 1, "wartosc": wartosc,
             "jednostka": _n(jednostka, "jednostka"), "nazwa": _n(nazwa, "nazwa")}
 
@@ -221,10 +241,10 @@ def _wybor(t: str) -> dict | None:
         zm, teraz, (nazwa, _, reszta) = m[1], m[2], m[3].rpartition(": ")
     else:
         return None
-    opcje = next((o for r in (r"\s+/\s+", r"\s*[/;]\s*", r"\s*,\s*") if len(o := [x.strip(' „”"') for x in re.split(r, reszta) if x.strip()]) > 1), [])
+    opcje = next((o for r in (r"\s+/\s+", r"\s*[/;]\s*", r"\s*,\s*") if len(o := [x.strip(_CUDZ) for x in re.split(r, reszta) if x.strip()]) > 1), [])
     if len(opcje) < 2:
         return None
-    teraz = bez((teraz or next((x for x in opcje if "*" in x), "")).strip(' „”"*'))   # „S / **M** / L”
+    teraz = bez((teraz or next((x for x in opcje if "*" in x), "")).strip(_CUDZ + '*'))   # „S / **M** / L”
     opcje = [_n(x.replace("*", ""), "napis") for x in opcje]
     return {"wybor": zm, "opcje": opcje, "wartosc": next((o for o in opcje if bez(o) == teraz), opcje[0]), "nazwa": _n(nazwa or "", "nazwa")}
 
@@ -236,11 +256,11 @@ def _dane(rodzaj: str, t: str) -> dict | None:
         jednostka, t = m[1].strip(), t[m.end():]
     pary = []
     for c in [c for c in t.split(";") if c.strip()] if ";" in t else re.split(r",\s+|,(?=[^\W\d])", t):
-        p = re.fullmatch(rf"(?:(.*?)[\s:=(]+)?([-+{MINUS}]?\d+(?:[.,]\d+)?)\)?\s*([^\s\d].{{0,7}})?", c.replace("*", "").strip())
+        p = re.fullmatch(rf"(?:(.*?)[\s:=(]+)?([-+{MINUS}]?(?:{_TYSIACE}\d+(?:[.,]\d+)?))\)?\s*([^\s\d].{{0,7}})?", _waluta_za(c.replace("*", "").strip()))
         if p is None:
             return None
-        pary.append([(p[1] or "").strip(' „”"'), p[2], "**" in c])
-        jednostka = jednostka or (p[3] or "").strip()
+        pary.append([(p[1] or "").strip(_CUDZ), p[2], "**" in c])
+        jednostka = (p[3] or "").strip() if J != "pl" and p[3] else jednostka or (p[3] or "").strip()   # „Price: Jan $100” to tytuł, a nie jednostka
     # „sty 1 200, lut 900” to tysiące, a „tydzień 1 200, tydzień 2 250” to numery: po złączeniu podpisy muszą zostać różne
     razem = [[x[:g.start()], g[0].strip() + y, w] if (g := re.search(r"(?<=\D)\s\d{1,3}$", x)) and re.match(r"\d{3}(?!\d)", y) else [x, y, w] for x, y, w in pary]
     pary = razem if len({x for x, _, _ in razem}) == len(razem) else pary
@@ -253,17 +273,17 @@ def _dane(rodzaj: str, t: str) -> dict | None:
 
 def _obraz(t: str) -> dict | None:
     t, opis = _podpis(t.strip(" :")) if re.search(r"\s\([^()]*\)$", t) else (t.strip(" :"), "")
-    t = t.strip(' „”"<>')
+    t = t.strip(_CUDZ + '<>')
     return {"obraz": t.removeprefix("file://"), "opis": _n(opis, "opis")} if re.match(r"https?://\S+$|file:///|~?/", t, re.I) else None
 
 
 def _zmienna(nazwa: str, t: str) -> dict:
     """Niewidoczna: „kwota = 148”, „rozmiar = "M"” albo wzór „razem = kwota * osoby”."""
-    if m := re.fullmatch(rf"({LICZBA})\s*(?:[^\w\s(){{}}+*/<>=?:.,&|!-]?[^\W\d_]*)", t):   # jednostka nic tu nie znaczy
+    if m := re.fullmatch(rf"({LICZBA})\s*(?:[^\w\s(){{}}+*/<>=?:.,&|!-]?[^\W\d_]*)", _waluta_za(t)):   # jednostka nic tu nie znaczy
         return {"zmienna": nazwa, "wartosc": _na_liczbe(m[1])}
-    if bez(t) in {"tak", "nie", "true", "false"}:
+    if bez(t) in LOGICZNE:
         return {"zmienna": nazwa, "wartosc": bez(t) in TAK}
-    if m := re.fullmatch("[„“\"']([^„“”\"']*)[”“\"']", t):
+    if m := re.fullmatch("[„“«\"']([^„“”«»\"']*)[”“»\"']", t):
         return {"zmienna": nazwa, "wartosc": m[1]}
     if re.fullmatch(r"\d{1,2}:\d\d|\d{4}-\d\d-\d\d", t):
         return {"zmienna": nazwa, "wartosc": t}
@@ -273,9 +293,9 @@ def _zmienna(nazwa: str, t: str) -> dict:
 def _przycisk(t: str, strona: str = "") -> dict | None:
     """„Jutro”, „Jutro -> pokaż pogodę na jutro”, „+1 => ile += 1”. Strzałki bywają pomylone, więc o tym, czy to zmiana zmiennej, decyduje to, co za nimi stoi."""
     napis, strzalka, co = (STRZALKA.split(t.strip(), maxsplit=1) + ["", ""])[:3]
-    if not (napis := _n(napis.strip(' „”"'), "napis")):
+    if not (napis := _n(napis.strip(_CUDZ), "napis")):
         return None
-    if m := re.fullmatch("[„“\"]([^„“”\"]*)[”“\"]", co):
+    if m := re.fullmatch("[„“«\"]([^„“”«»\"]*)[”“»\"]", co):
         co = m[1]
     co = _dywiz(re.sub(rf"^(?i:ustaw)\s+(?={ZM}\s*=)", "", co))
     if ZMIANA.fullmatch(co) or strzalka == "=>" and re.search(r"=|\+\+|--", co):
@@ -364,7 +384,7 @@ def minutnik(t: str) -> tuple[int, str] | None:
         a, b, c = int(m[1]), int(m[2]), m[3]
         sekundy, reszta = a * 3600 + b * 60 + int(c) if c else a * 60 + b, t[m.end():]
     else:
-        while m := re.match(r"\s*(?:i\s+)?(\d+(?:[.,]\d+)?)\s*(godz\w*|h|min\w*|m|sek\w*|s)(?!\w)\.?", reszta, re.I):
+        while m := re.match(r"\s*(?:(?:i|and|y)\s+)?(\d+(?:[.,]\d+)?)\s*(godz\w*|h|hours?|hrs?|horas?|min\w*|m|sek\w*|sec\w*|seg\w*|s)(?!\w)\.?", reszta, re.I):
             sekundy += _na_liczbe(m[1]) * {"g": 3600, "h": 3600, "m": 60, "s": 1}[m[2][0].lower()]
             reszta = reszta[m.end():]
         if not sekundy and (m := re.match(r"(\d+)(?![\w.,:])", t)):
@@ -372,8 +392,8 @@ def minutnik(t: str) -> tuple[int, str] | None:
     if not sekundy:   # „minutnik Makaron 10 min”
         m = re.match(r"(\D+?)[\s:,]+(\d.*)$", t)
         w = minutnik(m[2]) if m else None
-        return (w[0], m[1].strip(' „”"')) if w and not w[1] else None
-    return round(sekundy), utnij(reszta.strip(f' .:,„”"{KRESKI}'), NAJDLUZSZE["nazwa"])
+        return (w[0], m[1].strip(_CUDZ)) if w and not w[1] else None
+    return round(sekundy), utnij(reszta.strip(f' .:,{_CUDZ}{KRESKI}'), NAJDLUZSZE["nazwa"])
 
 
 def linia(nazwa: str, g: tuple) -> tuple[str, dict] | None:
@@ -385,7 +405,7 @@ def linia(nazwa: str, g: tuple) -> tuple[str, dict] | None:
         if nazwa == "minutnik":
             return (nazwa, dict(zip(("sekundy", "tytul"), w))) if (w := minutnik(tresc)) else None
         kreska = (maska(tresc, '{["„“') + "|").index("|")   # pierwszy wiersz bywa w tej samej linii co tytuł
-        tytul, wiersz = _n(tresc[:kreska].strip(' „”":.#*'), "nazwa"), tresc[kreska + 1:].strip()
+        tytul, wiersz = _n(tresc[:kreska].strip(_CUDZ + ':.#*'), "nazwa"), tresc[kreska + 1:].strip()
         if wzory(tytul)[0]:   # w tytule notch nie liczy, więc taki napis staje w pierwszym wierszu
             tytul, wiersz = "", f"**{tytul}** | {wiersz}".rstrip(" |")
         return nazwa, {"tytul": tytul, "tekst": wiersz}
@@ -492,7 +512,7 @@ class Tablica:
         if self.zapis.get(nazwa) is None:
             raise ValueError(f"{nazwa} liczy się ze wzoru: zmień to, z czego się liczy." if nazwa in self.zapis else
                              f"Nie ma {self.gdzie} zmiennej {nazwa}. Są: {', '.join(self.zapis) or 'żadne'}.")
-        q, tekst = next((q for w in reversed(self.wiersze) for q in w if any(q.get(r) == nazwa for r in STEROWANE)), {}), wartosc.strip(' „”"')
+        q, tekst = next((q for w in reversed(self.wiersze) for q in w if any(q.get(r) == nazwa for r in STEROWANE)), {}), wartosc.strip(_CUDZ)
         if "wybor" in q:
             wartosc = next((o for o in q["opcje"] if bez(o) == bez(tekst)), None)
         elif "przelacznik" in q or isinstance(self.zapis[nazwa], bool):

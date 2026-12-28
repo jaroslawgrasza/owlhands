@@ -20,6 +20,7 @@ import drzewo as drzewo_mod
 import obecnosc
 import tajemnice
 import widzi
+from jezyk import t, wg
 from widzi import NIE, TAK, cudze, klucz
 
 ZWYKLE_S, NAJDLUZEJ_S = 20 * 60, 12 * 3600
@@ -49,17 +50,22 @@ OKNO_OD = 120, 60              # mniejsze to ikona na pasku menu albo dymek
 BLEDOW, PO_BLEDZIE_S, PO_BLEDZIE_NAJWYZEJ_S = 10, 5.0, 300.0   # tyle razy z rzędu silnik nie odpowiedział i mówi, że przestała czekać: przerwy rosną, więc sieci może nie być prawie pół godziny
 # Pod „gov.pl” i „co.uk” każdy adres to ktoś inny. Zwykłych nazw z dwóch, trzech liter (wp.pl, ing.pl) tu nie ma: tam logowanie i poczta stoją pod różnymi początkami tej samej.
 KONCOWKI = frozenset("ac art biz co com edu go gob gouv gov info mil ne net nom or org shop sklep waw".split())
-LOGOWANIE = re.compile(r"\b(?:zaloguj\w*|logowani\w*|log ?in|sign ?in|has[łl]\w*|password|passcode)\b", re.I)
+LOGOWANIE = re.compile(r"\b(?:zaloguj\w*|logowani\w*|log ?[io]n|sign ?(?:in|on)|has[łl]\w*|password|passcode|passkey|"   # tytuł okna bywa w każdym języku
+                       r"inici(?:a|ar|e|o)(?: de)? sesi[oó]n|iniciando sesi[oó]n|acceder|identif[ií](?:cate|quese|carse)|ingres(?:a|ar|e) (?:a|en)|contrase[nñ]a\w*|clave de acceso)\b", re.I)
 
 OPIS = """
 
 # Czekanie na zmianę
 czekaj aż ZDANIE          gdy reszta polecenia zależy od czegoś, co dopiero ma się stać: użytkownik się zaloguje, wpisze hasło albo kod, wybierze plik, zatwierdzi coś w telefonie, coś się \
 pobierze, wyeksportuje albo policzy, ktoś odpisze, inny program, agent albo sesja Claude'a skończy. Program sam pilnuje ekranu, woła Cię ze świeżym zrzutem, gdy coś się zmieni, i robisz resztę bez proszenia. \
-Zdanie czyta użytkownik, więc pisz je do niego: czekaj aż się zalogujesz; czekaj aż plik się pobierze. Trwa najwyżej 20 minut, a gdy trzeba inaczej: czekaj aż Ania odpisze | 3 godz
-To zawsze ostatnia akcja w wiadomości. Gdy użytkownik ma coś zrobić, dopisz pod nią, co: = Zaloguj się, resztę zrobię sama. Gdy nic nie musi robić, zostaw samo „czekaj aż”.
+""" + wg(pl="Zdanie czyta użytkownik, więc pisz je do niego: czekaj aż się zalogujesz; czekaj aż plik się pobierze.",
+          en="Zdanie czyta użytkownik, więc pisz je do niego, po angielsku, tak żeby pasowało po słowie „until”: czekaj aż you sign in; czekaj aż the file finishes downloading.",
+          es="Zdanie czyta użytkownik, więc pisz je do niego, po hiszpańsku, tak żeby pasowało po słowach „espero a que”: czekaj aż inicies sesión; czekaj aż se descargue el archivo.") + """ \
+Trwa najwyżej 20 minut, a gdy trzeba inaczej: czekaj aż """ + wg(pl="Ania odpisze", en="Annie writes back", es="Ana te responda") + """ | 3 godz
+To zawsze ostatnia akcja w wiadomości. Gdy użytkownik ma coś zrobić, dopisz pod nią, co: = """ + wg(pl="Zaloguj się, resztę zrobię sama.", en="Sign in and I’ll do the rest.", es="Inicia sesión y yo hago el resto.") + """ Gdy nic nie musi robić, zostaw samo „czekaj aż”.
 nie czekaj                koniec czekania: użytkownik z niego zrezygnował albo sam powiedział, że to już, i właśnie robisz resztę
-Nigdy nie kończ zdaniem „daj znać, gdy się zalogujesz” ani „powiedz, gdy będzie gotowe”: czekaj aż i sama to zauważysz. Na zwykłe załadowanie strony wystarcza czekaj 2, \
+Nigdy nie kończ zdaniem """ + wg(pl="„daj znać, gdy się zalogujesz” ani „powiedz, gdy będzie gotowe”", en="„let me know when you’re signed in” ani „tell me when it’s ready”",
+                                         es="„avísame cuando inicies sesión” ani „dime cuando esté listo”") + """: czekaj aż i sama to zauważysz. Na zwykłe załadowanie strony wystarcza czekaj 2, \
 a do rzeczy, na które trzeba zareagować w ułamku sekundy, jest refleks."""
 
 
@@ -218,6 +224,8 @@ def na_sekundy(tekst: str | None) -> float:
     """„3 godz”, „30 min”, „90 s”; sama liczba to minuty."""
     if (m := re.match(r"\s*(\d+(?:[.,]\d+)?)\s*(\w*)", tekst or "")) is None:
         return ZWYKLE_S
+    if m[2].lower().startswith(("sem", "week")):   # „3 semanas” to nie trzy sekundy
+        return NAJDLUZEJ_S
     return min(NAJDLUZEJ_S, max(5.0, float(m[1].replace(",", ".")) * {"s": 1, "g": 3600, "h": 3600, "d": 86400}.get(m[2][:1].lower(), 60)))
 
 
@@ -324,7 +332,7 @@ class Czekanie(widzi.Oczy):
     def w_uchu(self) -> list[dict]:
         """Wiersze do notcha, obok agentów."""
         with self.zamek:
-            return [{"numer": c.w_uchu, "nazwa": "Czekam", "etapow": 0, "etap": 0, "krok": f"aż {c.na_co}"} for c in self.cele]
+            return [{"numer": c.w_uchu, "nazwa": t("Czekam"), "etapow": 0, "etap": 0, "krok": t("aż {co}", co=c.na_co)} for c in self.cele]
 
     def jeszcze_nie(self, c: Cel, widzial: Migawka | None = None, obraz: dict | None = None):
         """Model spojrzał i to jeszcze nie to. Od teraz liczy się zmiana względem tego, co zobaczył, i wieść, która przyszła, gdy patrzył."""

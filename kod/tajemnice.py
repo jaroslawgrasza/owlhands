@@ -5,18 +5,53 @@ które się tak nazywa. Dwa ostatnie wychodzą na jaw dopiero, gdy obejrzy się 
 hasło wpisane w polu znika też ze zdania użytkownika i z odpowiedzi. Szeroko: niepotrzebnie ukryte słowo kosztuje tylko dziurę w dzienniku.
 """
 
+import json
 import re
 from dataclasses import dataclass
 from urllib.parse import unquote_plus
 
 import linie
+from jezyk import t, wg
 from nazwy import norm
 
-UKRYTE = "[ukryte]"
+UKRYTE = t("[ukryte]")
+_ZNAKI = {"[ukryte]", "[hidden]", "[oculto]"}   # w pamięci sprzed zmiany języka stoi jeszcze poprzedni
 
 _SPOJKI = (r"(?:to|jest|brzmi|mam|przyszedł|z|ze|od|do|dla|w|na|sms\S*|esemes\S*|e-?maila|maila|telefonu|aplikacji|banku|weryfikacyjn\w+|autoryzacyjn\w+|jednorazow\w+|dostępu|logowania|"
-           r"zabezpieczając\w+|bezpieczeństwa|blik\w*|pin\w*|is|was|for|from|verification|security|login)")
-_JEDNOSTKA = r"(?:zł(?:ot\w*)?|pln|euro?|dolar\w*|usd|kg|km|[cm]?m|min(?:ut\w*)?|godz(?:in\w*)?|szt(?:uk\w*)?|proc(?:ent\w*)?|%|razy)(?!\w)"
+           r"zabezpieczając\w+|bezpieczeństwa|blik\w*|pin\w*|is|was|for|from|verification|security|login|"
+           r"my|the|your|it|on|at|one-time|two-factor|2fa|access|confirmation|sign-in|text|email|app|bank|phone|door|gate|es|era|de|del|la|el|en|para|mi|tu|su|un|[uú]nico|acceso|verificaci[oó]n|seguridad|confirmaci[oó]n|autorizaci[oó]n|"
+           r"inicio|sesi[oó]n|banco|correo|tarjeta|puerta|cajero|din[aá]mica|token|wi-?fi)")   # każde słowo najwyżej raz: przy „to” wpisanym dwa razy „code to to to…” liczyło się 12 s
+_JEDNOSTKA = wg(pl=r"(?:zł(?:ot\w*)?|pln|euro?|dolar\w*|usd|kg|km|[cm]?m|min(?:ut\w*)?|godz(?:in\w*)?|szt(?:uk\w*)?|proc(?:ent\w*)?|%|razy)(?!\w)",
+                en=r"(?:dollars?|bucks|cents?|pounds?|quid|euros?|eur|usd|gbp|pln|kg|kilos?|km|[cm]?m|miles?|feet|ft|inch(?:es)?|lbs?|oz|grams?|min(?:ute)?s?|hours?|hrs?|seconds?|days?|weeks?|percent|%|times|pieces?|pcs|items?|units?|words?|people|steps?|calories)(?!\w)",
+                es=r"(?:euros?|eur|d[oó]lares|usd|pesos?|mxn|libras|c[eé]ntimos|centavos|kg|kilos?|km|kil[oó]metros|[cm]?m|metros|gramos|min(?:uto)?s?|horas?|segundos?|d[ií]as?|semanas?|por ciento|%|veces|piezas|unidades|art[ií]culos|palabras|personas|pasos|calor[ií]as)(?!\w)")
+# Hasła, kody i numery podyktowane i napisane po angielsku i hiszpańsku. Wzory ze wszystkich języków działają naraz: poczta i strony mówią każdym.
+_S = r"[„“«\"'‘]?(?P<s>[^\s,;„”“«»\"]{4,})"
+_Z_CYFRA = r"[„“«\"'‘]?(?P<s>(?=\S*(?:\d|(?-i:[a-z][A-Z])|[!@#$%^&*]))[^\s,;„”“«»\"]{4,})"
+_NIC = (r"(?!(?:wrong|incorrect|right|correct|invalid|required|too|not|the|saved|stored|weak|strong|missing|hidden|expired|different|still|also|okay|fine|that|this|there|your|being|used|needed|going|"
+        r"que|una?|muy|incorrecta|correcta|inv[aá]lida|obligatoria|demasiado|segura|d[eé]bil|necesaria|distinta)\b)")
+_NIE_RADA = r"(?!(?:practicar|ser|estar|tener|hacer|saber|trabajar|escuchar|entender|encontrar|mantener|empezar|seguir|la|el|lo)\b)"   # „la clave es practicar”: klucz do sukcesu, a nie do sieci
+_KOD_EN = r"(?<!\bzip )(?<!\bpostal )(?<!\barea )(?<!\bpromo )(?<!\berror )(?<!\bdiscount )(?<!\bcoupon )(?<!\bsource )(?<!\bcountry )(?<!\bproduct )(?<!\bstatus )(?<!\bclaude )(?<!\bvs )code"
+_KOD_ES = r"c[oó]digo(?!\s+(?:postal|promocional|fuente|qr|penal|civil|abierto|de (?:descuento|error|barras|pa[ií]s|producto|[aá]rea|conducta|vestimenta|reserva|idioma|seguimiento|art[ií]culo))\b)"
+_DRZWI_EN = r"(?:door|gate|building|alarm|safe|garage|lobby|locker|lock|elevator|entry|front door|office|suitcase|phone|apartment|house)"
+_DRZWI_ES = r"(?:puerta|port[oó]n|portal|garaje|alarma|caja fuerte|edificio|oficina|taquilla|candado|casa|ascensor|maleta|tel[eé]fono|m[oó]vil|celular|departamento|piso)"
+_WIFI_ES = r"(?:wi-?fi|router|red|banco|tarjeta|cuenta|correo|m[oó]vil|celular|tel[eé]fono|cajero|ordenador|computadora|acceso|usuario|netflix|gmail|instagram|facebook)"
+_OBCE_WZORY = (
+    # „my wifi password is…”, „change the password to…”, „la contraseña del wifi es…”, „cambia la contraseña a…”
+    rf"\bpass ?(?:word|code|phrase|key)\b[^\n.:=]{{0,40}}?\s(?:is|was|will be|should be)\s+{_NIC}{_S}", rf"\b(?:change|set|reset|update|make)\b[^\n.]{{0,30}}?\bpass(?:word|code|phrase)\b[^\n.]{{0,30}}?\s(?:to|as)\s+{_NIC}{_S}",
+    rf"\bpass(?:word|code|phrase)(?:['’]s|,)?\s+{_Z_CYFRA}", r"\bpass(?:word|code|phrase)\b[^\n:=]{0,30}[:=]\s*(?P<s>\S.*)",
+    r"\b(?:contrase[ñn]a|(?<!\bpalabra )(?<!\bpalabras )clave)\b[^\n:=]{0,30}[:=]\s*(?P<s>\S.*)", rf"\bcontrase[ñn]a\b[^\n.]{{0,40}}?\s(?:es|era|ser[aá])\s+{_NIC}{_S}",
+    rf"\b(?:cambi|pon|actuali[zc]|modific)\w*\b[^\n.]{{0,30}}?\b(?:contrase[ñn]a|clave)\b[^\n.]{{0,30}}?\s(?:a|por)\s+{_NIC}{_S}", rf"\b(?:contrase[ñn]a|(?<!\bpalabra )clave)\s+{_Z_CYFRA}",
+    rf"(?<!\bpalabra )\bclave(?:\s+(?:(?:de|del|para)(?:\s+(?:la|el|mi|tu))?\s+)?{_WIFI_ES}(?:\s+\w+){{0,3}}?)?\s+(?:es|era|ser[aá])\s+{_NIE_RADA}{_NIC}{_S}",
+    # „the code is 4821”, „el código de verificación es 482913”, „door code 2580”, „el código de la puerta es 2580”
+    rf"\b{_KOD_ES}\b[^\d\n]{{0,40}}(?P<s>\d{{6}}|\d{{3}}[ -]\d{{3}}|\d\d[ -]\d\d[ -]\d\d)(?![\d-])", rf"\b(?:{_KOD_ES}|(?<!\bpalabra )clave)\b(?:\s+{_SPOJKI})*\W{{0,6}}(?P<s>\d(?:[\d -]{{2,}}\d))",
+    rf"\b{_DRZWI_EN} code\b[^\d\n]{{0,60}}(?P<s>\d[\d ]{{1,}}\d)", rf"\bcode\s+(?:to|for)\s+(?:(?:the|my|our)\s+)?(?:\w+\s+)?{_DRZWI_EN}\b[^\d\n]{{0,60}}(?P<s>\d[\d ]{{1,}}\d)",
+    rf"\b(?:c[oó]digo|clave)\s+(?:del?|para)\s+(?:(?:la|el|mi)\s+)?{_DRZWI_ES}\b[^\d\n]{{0,60}}(?P<s>\d[\d ]{{1,}}\d)", r"\bsecurity code\b[^\d\n]{0,30}(?P<s>\d{3,})", r"\bc[oó]digo de seguridad\b[^\d\n]{0,30}(?P<s>\d{3,})",
+    # numery kart, kont i dokumentów
+    r"\b(?:(?:credit |debit )?card|account|routing) (?:number|no\.?|#)[^\d\n]{0,20}(?P<s>\d[\d -]{2,}\d)", r"\b(?:sort code|social security(?: number)?|ssn)\b[^\d\n]{0,20}(?P<s>\d[\d -]{2,}\d)", r"(?<![\d-])(?P<s>\d{3}-\d{2}-\d{4})(?![\d-])",
+    r"\bn[uú]mero de (?:(?:la|mi|tu|su) )?(?:tarjeta|cuenta|(?:la )?seguridad social)\b[^\d\n]{0,30}(?P<s>\d[\d -]{2,}\d)", r"\b(?:dni|nif)\b\W{0,4}(?:es\s+)?(?P<s>\d{1,2}\.?\d{3}\.?\d{3}(?:[- ]?[a-z])?)\b", r"\b(?:clabe|cbu|cvu)\b[^\d\n]{0,20}(?P<s>\d[\d ]{15,}\d)",
+    r"\b(?P<s>[a-z]{4}\d{6}[hm][a-z]{5}[a-z0-9]\d)\b",
+    # słowa odzyskiwania portfela i klucze
+    r"\b(?:recovery|seed|secret|backup) phrase\b[^\n:=]{0,30}?(?::|=|\bis\b)\s*(?P<s>\S.*)", r"\bfrase (?:de recuperaci[oó]n|semilla|secreta)\b[^\n:=]{0,30}?(?::|=|\bes\b)\s*(?P<s>\S.*)", r"\bclave (?:api|privada|secreta)\b\W{0,3}(?:es\s+)?(?P<s>[a-z0-9_.-]{16,})")
 _WZORY = [re.compile(w, re.I) for w in (
     # hasła
     r"\bhas[łl]o\b[^\n:=]{0,30}[:=]\s*(?P<s>\S.*)",
@@ -26,31 +61,41 @@ _WZORY = [re.compile(w, re.I) for w in (
     r"\b(?:password|passcode|passwd|pwd)\b(?:\s*[:=]\s*|\s+is\s+)(?P<s>\S+)",
     # kody: po słowie „kod” liczy się sześć cyfr (kod z SMS-a), a cztery tylko wtedy, gdy między nimi nie ma innych rzeczy albo wiadomo, że to kod do drzwi
     r"\b(?:pin(?:u|em)?|otp|cvv2?|cvc2?|csc)\b[^\d\n]{0,30}?(?P<s>\d[\d ]{2,}\d|\d{3,})", r"\bblik\w*\b[^\d\n]{0,20}(?P<s>\d{3} ?\d{3})\b", r"\bpesel\b\W{0,4}(?P<s>\d{11})",
-    r"\b(?:kod(?!\w*\s+pocztow)\w*|code)\b[^\d\n]{0,40}(?P<s>\d{6}|\d{3}[ -]\d{3}|\d\d[ -]\d\d[ -]\d\d)(?![\d-])",
-    rf"\b(?:kod(?!\w*\s+pocztow)\w*|code)\b(?:\s+{_SPOJKI})*\W{{0,6}}(?P<s>\d(?:[\d -]{{2,}}\d))",
+    rf"\b(?:kod(?!\w*\s+pocztow)\w*|{_KOD_EN})\b[^\d\n]{{0,40}}(?P<s>\d{{6}}|\d{{3}}[ -]\d{{3}}|\d\d[ -]\d\d[ -]\d\d)(?![\d-])",
+    rf"\b(?:kod(?!\w*\s+pocztow)\w*|{_KOD_EN})\b(?:\s+{_SPOJKI})*\W{{0,6}}(?P<s>\d(?:[\d -]{{2,}}\d))",
     r"\bkod\w*\s+do\s+(?:drzwi|bramy|bramki|domofonu|klatki|furtki|alarmu|sejfu|garażu|telefonu|szafki|windy|mieszkania|biura|bloku|kłódki|walizki)\b[^\d\n]{0,60}(?P<s>\d[\d ]{1,}\d)",
     # numery kart i kont
     r"\b(?:numer|nr) karty\b[^\d\n]{0,20}(?P<s>\d[\d -]{2,}\d)", r"\bcard number\b[^\d\n]{0,20}(?P<s>\d[\d -]{2,}\d)",
     r"\b(?P<s>[a-z]{2}\d{2}(?: ?\d{4}){4,7}(?: ?\d{1,4})?)\b", r"\b(?P<s>\d{2}(?: ?\d{4}){6})\b",
     # klucze
     r"\b(?P<s>(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abps]|akia|aiza|glpat|hf)[-_]?[a-z0-9_-]{16,})", r"\b(?P<s>eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{6,})",
-    r"\b(?:token|secret|api[_ -]?key|klucz(?: api)?|bearer)\b\W{0,3}(?P<s>[a-z0-9_.-]{16,})")]
+    r"\b(?:token|secret|api[_ -]?key|klucz(?: api)?|bearer)\b\W{0,3}(?P<s>[a-z0-9_.-]{16,})", *_OBCE_WZORY, *wg(pl=(), en=(), es=(r"\bnip\b[^\d\n]{0,30}?(?P<s>\d[\d ]{2,}\d|\d{3,})",)))]   # NIP to w Meksyku PIN, a po polsku numer firmy, który nie jest tajny
 _WZORY.append(re.compile(r"\b(?P<s>(?=[\w-]*\d)(?=[\w-]*[a-z])(?=[\w-]*[A-Z])[A-Za-z0-9_-]{28,})\b"))
 # „wpisz 4821”: bez słowa „kod”, ale i bez żadnego innego opisu
-_WPISZ = re.compile(rf"\b(?:wpisz|wklep|wstukaj|wprowad[źz]|enter|type)\b(?:\s+[^\W\d]+){{0,3}}\s+(?P<s>(?!(?:19|20)\d\d(?!\d))\d(?:[ -]?\d){{3,7}})(?![ -]?\d)(?![.,:/]\d)(?!\s*{_JEDNOSTKA})", re.I)
+_WPISZ_SLOWO = wg(pl=r"wpisz|wklep|wstukaj|wprowad[źz]|enter|type", en=r"enter|type|input|key in|punch in|put in|fill in", es=r"escr[ií]b[aeí](?:me|l[oa])?|introdu(?:ce|c[ií]|zca|zcas|cir)|intr[oó]d[uú]cel[oa]|ingres[aáe]r?|tecle[aáe]r?|digit[aáe]r?")
+_WPISZ = re.compile(rf"\b(?:{_WPISZ_SLOWO})\b(?:\s+[^\W\d]+){{0,3}}\s+(?P<s>(?!(?:19|20)\d\d(?!\d))\d(?:[ -]?\d){{3,7}})(?![ -]?\d)(?![.,:/]\d)(?!\s*{_JEDNOSTKA})", re.I)
 _PESEL = re.compile(r"(?<![\d-])(?P<s>\d(?:[ -]?\d){10})(?![\d-])")
 _KARTA = re.compile(r"(?<![\d-])(?P<s>\d(?:[ -]?\d){12,18})(?![\d-])")
-_LICZEBNIK = (r"(?:zero|jed(?:en|na|no|nego)|dw(?:a|ie|óch|ieście)|trzy\w*|cztery|czterna\w*|czterdzie\w*|czterysta|pięć\w*|pięt\w*|sześć\w*|szes\w*|siedem\w*|osiem\w*|dziewięć\w*|dziewięt\w*|dziesięć|"
-              r"jedena\w*|dwana\w*|dwadzie\w*|sto|tysiąc\w*|tysięc\w*)")
+_LICZEBNIK = wg(pl=(r"(?:zero|jed(?:en|na|no|nego)|dw(?:a|ie|óch|ieście)|trzy\w*|cztery|czterna\w*|czterdzie\w*|czterysta|pięć\w*|pięt\w*|sześć\w*|szes\w*|siedem\w*|osiem\w*|dziewięć\w*|dziewięt\w*|dziesięć|"
+              r"jedena\w*|dwana\w*|dwadzie\w*|sto|tysiąc\w*|tysięc\w*)"),
+                en=r"(?:and\s+)?(?:zero|oh|one|two|three|four(?:teen)?|five|six(?:teen|ty)?|seven(?:teen|ty)?|eight(?:een|y)?|nine(?:teen|ty)?|ten|eleven|twelve|thirteen|thirty|fifteen|twenty|forty|fifty|hundred|thousand|double|triple)",
+                es=r"(?:y\s+)?(?:cero|un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\w+|veint\w+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien(?:to)?|\w+cient[oa]s|quinient[oa]s|mil)")
 _SLOWNIE = {n: re.compile(rf"\b(?P<s>{_LICZEBNIK}(?:[\s,-]+{_LICZEBNIK}){{{n},}})\b", re.I) for n in (1, 2)}
-_O_ROKU = re.compile(r"\b(?:rok\w*|rocz\w*|dat\w*|year|date|birth)\b", re.I)
-_PRZY_LICZBACH = re.compile(r"\b(?:kod\w*|pin(?:u|em)?|has[łl]\w*|cvv2?|blik\w*|pesel|(?:numer|nr) (?:karty|konta))\b", re.I)
+_O_ROKU = re.compile(r"\b(?:rok\w*|rocz\w*|dat\w*|year|date|birth|fecha|a[ñn]o|nacimiento)\b", re.I)
+_PRZY_LICZBACH = re.compile(wg(pl=r"\b(?:kod\w*|pin(?:u|em)?|has[łl]\w*|cvv2?|blik\w*|pesel|(?:numer|nr) (?:karty|konta))\b",
+                               en=rf"\b(?:{_KOD_EN}s?|pins?|otp|pass ?(?:word|code|phrase)s?|cvv2?|cvc|ssn|social security|(?:card|account|routing) numbers?)\b",
+                               es=rf"\b(?:{_KOD_ES}|c[oó]digos|pins?|nip|otp|contrase[ñn]as?|(?<!\bpalabra )claves?|cvv2?|cvc|dni|n[uú]meros? de (?:(?:la|mi|tu|su) )?(?:tarjeta|cuenta))\b"), re.I)
 
 # Po norm(). W takim polu tajne jest wszystko, co się w nie wpisze.
 _ZWYKLY_KOD = r"(?! (?:poczt|rabat|promo|zrodl|kresk|qr|produkt|kraju|jezyk|kreskow|towar|zamowien|przesylk|sledzen|lotu|lotnisk))"
-_POLE = re.compile(rf"\b(?:hasl\w*|password\w*|passcode\w*|passphrase|pin(?:u|em)?|otp|cvv2?|cvc2?|csc|blik\w*|pesel|kod{_ZWYKLY_KOD}|(?<!zip )(?<!postal )(?<!promo )(?<!discount )(?<!source )(?<!country )(?<!coupon )(?<!area )code(?! of)|"
+_CLAVE = r"(?<!palabra )(?<!palabras )(?<!punto )(?<!puntos )(?<!idea )(?<!ideas )clave(?! del? (?:exito|busqueda|problema))"
+_NUMERY = (r"(?:credit |debit )?card number|(?:account|routing) number|sort code|social security(?: number)?|ssn|numero de (?:(?:la|mi|tu|su) )?(?:tarjeta|cuenta|seguridad social|dni)|clabe|cbu|"
+           r"(?:recovery|seed|secret|backup) phrase|frase (?:de recuperacion|semilla|secreta)")
+_POLE = re.compile(rf"\b(?:{wg(pl='', en='', es='nip|')}hasl\w*|password\w*|passcode\w*|passphrase|pin(?:u|em)?|otp|cvv2?|cvc2?|csc|blik\w*|pesel|kod{_ZWYKLY_KOD}|(?<!zip )(?<!postal )(?<!promo )(?<!discount )(?<!source )(?<!country )(?<!coupon )(?<!area )(?<!error )(?<!claude )(?<!vs )code(?! of)|"
+                   rf"contrasena\w*|{_CLAVE}|codigo(?! (?:postal|promocional|fuente|qr|de (?:descuento|barras|pais|producto|area|error|reserva|idioma|seguimiento|articulo)))|{_NUMERY}|"
                    r"(?:numer|nr) (?:karty|konta|rachunku)|card number|account number|iban|fraza odzyskiwania|seed phrase|recovery (?:key|phrase)|klucz (?:odzyskiwania|prywatny|api)|api key|private key)\b")
-_ZDANIE = re.compile(r"\b(?:hasl\w*|password\w*|passcode|pin(?:u|em)?|otp|cvv2?|cvc2?|blik\w*|pesel\w*|kod\w* (?:\w+ ){0,3}?(?:sms\w*|esemes\w*|weryfik\w*|autoryz\w*|jednoraz\w*|logowan\w*|dostepu)|(?:verification|security|login) code|"
+_ZDANIE = re.compile(rf"\b(?:{wg(pl='', en='', es='nip|')}contrasena\w*|{_CLAVE}|passphrase|{_NUMERY}|codigos? (?:\w+ ){{0,3}}?(?:sms|verificacion|autorizacion|seguridad|acceso|confirmacion|unico|sesion|whatsapp|banco|puerta|alarma)|"
+                     r"(?:access|one time|confirmation|sms|two factor|2fa|door|gate|alarm|backup|recovery|sign in) code|hasl\w*|password\w*|passcode|pin(?:u|em)?|otp|cvv2?|cvc2?|blik\w*|pesel\w*|kod\w* (?:\w+ ){0,3}?(?:sms\w*|esemes\w*|weryfik\w*|autoryz\w*|jednoraz\w*|logowan\w*|dostepu)|(?:verification|security|login) code|"
                      r"(?:numer|nr)\w* (?:karty|konta|rachunku)|card number|iban|klucz\w* (?:odzyskiwania|prywatn\w*|api)|api key|private key)\b")
 
 
@@ -85,11 +130,14 @@ def _wszystkie(tekst: str, znaczniki: bool = True):
 
 
 def znajdz(tekst: str) -> set[str]:
-    return {tekst[a:b].strip() for a, b in _wszystkie(tekst)} - {UKRYTE}
+    return {tekst[a:b].strip() for a, b in _wszystkie(tekst)} - _ZNAKI
 
 
-def ukryj(tekst: str) -> str:
-    """Tekst bez haseł, kodów, kluczy, numerów kart i kont."""
+def ukryj(tekst: str, znane=()) -> str:
+    """Tekst bez haseł, kodów, kluczy, numerów kart i kont. znane: hasła wpisane w tym zadaniu, które same z siebie na hasło nie wyglądają."""
+    for z in sorted(filter(None, tuple(znane)), key=len, reverse=True):
+        for x in (z, json.dumps(z, ensure_ascii=False)[1:-1]):      # w danych dla modelu cudzysłów z hasła stoi po ukośniku
+            tekst = tekst.replace(x, UKRYTE)
     wynik, koniec = "", 0
     for a, b in sorted(_wszystkie(tekst)):
         if b > koniec:

@@ -26,6 +26,8 @@ NAPISU = 60                       # dłuższy nowy napis w programie to już nie
 _WALUTA = r"(?:[$€£¥₹₽₩₴]|zł|zl|pln|eur|euro|usd|gbp|chf|czk|kč|sek|nok|dkk|huf|ft|ron|lei|uah|try|brl|jpy|cad|aud)"
 KOSZTUJE = re.compile(rf"(?<![^\W\d_]){_WALUTA}\s?\d|\d[\d.,\s]*{_WALUTA}(?![^\W\d_])|r\$\s?\d|\b(?:kup(?:uj[eę]?|no|i[eę])?|zap[lł]a[cć]|zam[oó]w\w*|buy|pay|purchase|checkout|subscribe|"
                       r"kaufen|bestell\w*|bezahl\w*|zahlungspflichtig|abonnier\w*|achet\w+|commander|pay[ei]r?|abonner|comprar?|pagar?|suscri\w+|acquist\w+|abbonat\w+|kop(?:en|a)|betal\w+|assinar|"
+                      r"compre|c[oó]mpral\w+|pague|pago|p[aá]gal\w+|suscr[ií]\w+|canjear|donar|contratar|tramitar|(?:hacer|realizar) (?:el |un )?pedido|pedir ahora|(?:añadir|agregar) al carrito|recargar saldo|"
+                      r"redeem|donate|(?:place|complete) (?:my |your )?order|order now|(?:get|go|try) premium|add to (?:cart|bag|basket)|"
                       r"k[øo]b|kj[øo]p|k[öo]p|osta|koupit|zaplatit|v[aá]s[aá]rl\w+|cump[aă]r\w*|купить|оплатить|купити)\b", re.I)
 CZESTO_S, RZADKO_S, NA_POCZATKU_S, PO_ZLYM_S = 1.0, 5.0, 30.0, 10.0
 POPRAWEK_Z_RZEDU = 5              # tyle poprawek Astry bez lepszego wyniku i bez Opusa: sprawę przejmuje Opus

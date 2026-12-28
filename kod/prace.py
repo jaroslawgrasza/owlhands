@@ -13,17 +13,21 @@ from pathlib import Path
 
 import linie
 import pamiec
+from jezyk import wg
 from tajemnice import ukryj
 
 DOM = Path.home() / ".claude-mem"
 LIMIT_S = 0.8                      # na wszystkie pytania razem; zmierzone 26.12.2026: 10-20 ms, a szukanie po znaczeniu do 190 ms
 SESJI, NOTATEK, NAJDLUZSZY = 4, 4, 700
 OSTATNIO_DNI = 14
-OGOLNE = {"ostatnio", "ostatnie", "ostatni", "ostatnia", "ostatniej"}   # nic nie znajdują: pytają o najnowsze
+_OSTATNIO = {"ostatnio", "ostatnie", "ostatni", "ostatnia", "ostatniej"}
+OGOLNE = wg(pl=_OSTATNIO, en=_OSTATNIO | {"recent", "recently", "lately", "latest", "last"}, es=_OSTATNIO | {"reciente", "recientes", "recientemente", "ultimamente", "ultimo", "ultimos", "ultima", "ultimas"})   # nic nie znajdują: pytają o najnowsze
 
 OPIS = """
 Linia „dziennik” przeszukuje też zapiski z sesji Claude'a, w których użytkownik programuje i pisze: co zrobiono, co ustalono, gdzie co leży. Są głównie po angielsku, \
-więc pytaj słowami kluczowymi, z nazwą projektu i angielskim słowem obok polskiego, np. dziennik Kompas TestFlight wgranie upload. Sam dzień (dziennik wczoraj) albo \
+""" + wg(pl="""więc pytaj słowami kluczowymi, z nazwą projektu i angielskim słowem obok polskiego, np. dziennik Kompas TestFlight wgranie upload.""",
+         en="""więc pytaj angielskimi słowami kluczowymi, z nazwą projektu, np. dziennik Kompas TestFlight upload.""",
+         es="""więc pytaj słowami kluczowymi, z nazwą projektu i angielskim słowem obok hiszpańskiego, np. dziennik Kompas TestFlight subida upload.""") + """ Sam dzień (dziennik wczoraj) albo \
 dziennik ostatnio pokazuje, nad czym pracował. Sięgaj po nią także wtedy, gdy pyta o swój projekt, a Ty tego nie wiesz."""
 
 

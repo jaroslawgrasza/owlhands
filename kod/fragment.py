@@ -48,7 +48,7 @@ def z_odstepem(tresc: str, od: int, do: int) -> tuple[int, int]:
     przed, po = tresc[max(0, od - 1):od], tresc[do:do + 1]
     if po == " " and (not przed or przed.isspace()):
         return od, do + 1
-    if przed == " " and (not po or po.isspace() or po in ".,;:!?)…”"):
+    if przed == " " and (not po or po.isspace() or po in ".,;:!?)…”»"):
         return od - 1, do
     return od, do
 
@@ -57,7 +57,7 @@ def skleiloby_sie(pole: dict | None, tekst: str, na_koncu: bool = False) -> bool
     """Czy tekst wpisany teraz przylgnąłby do słowa albo kropki, na których kończy się pole: „telefonie.Wieczorem”. pole: jak z dostepnosc.fokus();
     na_koncu: kursor przed chwilą poszedł na koniec. W polu na jeden wiersz i w środku tekstu nic nie dokładamy: tam bywa dopisywana część słowa."""
     jest = (pole or {}).get("wartosc")
-    if not jest or not tekst or pole["rola"] != "AXTextArea" or not (tekst[0].isalnum() or tekst[0] in "(„“\"") or not (jest[-1].isalnum() or jest[-1] in ".,;:!?…)”\""):
+    if not jest or not tekst or pole["rola"] != "AXTextArea" or not (tekst[0].isalnum() or tekst[0] in "(„“\"«¿¡") or not (jest[-1].isalnum() or jest[-1] in ".,;:!?…)”»\""):
         return False
     return pole.get("kursor") == (utf16(jest), 0) if pole.get("kursor") else na_koncu
 

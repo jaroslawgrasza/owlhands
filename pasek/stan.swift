@@ -19,7 +19,8 @@ struct Stan {
     }
     enum Krok: Equatable { case czekaj(Czas?), otworz, popros(Kto), zmus(Kto), komunikat(String) }
 
-    static let nieWstala = "Nie udało się włączyć Owlhands.", nieMaJej = "Nie można znaleźć aplikacji „Owlhands”."
+    static var nieWstala: String { tr("Nie udało się włączyć Owlhands.") }
+    static var nieMaJej: String { tr("Nie można znaleźć aplikacji „Owlhands”.") }
 
     private(set) var faza = Faza.spokoj, lacze = false, mikrofon = true
     private var program = false, proces = false, otwieram = false
@@ -117,22 +118,22 @@ struct Stan {
 
     var opis: String {
         switch (wyglad, faza) {
-        case (.wylaczona, _): "Owlhands, wyłączona"
-        case (.czuwa, _): "Owlhands, mikrofon włączony"
-        case (.wyciszona, _): "Owlhands, mikrofon wyciszony"
-        case (_, .konczy(potem: false)): "Owlhands, wyłącza się"
-        case (_, .konczy(potem: true)): "Owlhands, uruchamia się ponownie"
-        default: "Owlhands, budzi się"
+        case (.wylaczona, _): tr("Owlhands, wyłączona")
+        case (.czuwa, _): tr("Owlhands, mikrofon włączony")
+        case (.wyciszona, _): tr("Owlhands, mikrofon wyciszony")
+        case (_, .konczy(potem: false)): tr("Owlhands, wyłącza się")
+        case (_, .konczy(potem: true)): tr("Owlhands, uruchamia się ponownie")
+        default: tr("Owlhands, budzi się")
         }
     }
 
     func tytul(_ p: Pozycja) -> String {
         switch p {
-        case .mikrofon: mikrofon ? "Wycisz mikrofon" : "Włącz mikrofon"
-        case .ustawienia: "Ustawienia…"
-        case .ponownie: "Uruchom ponownie"
-        case .zasilanie: jest ? "Wyłącz Owlhands" : "Włącz Owlhands"
-        case .logowanie: "Otwieraj przy logowaniu"
+        case .mikrofon: mikrofon ? tr("Wycisz mikrofon") : tr("Włącz mikrofon")
+        case .ustawienia: tr("Ustawienia…")
+        case .ponownie: tr("Uruchom ponownie")
+        case .zasilanie: jest ? tr("Wyłącz Owlhands") : tr("Włącz Owlhands")
+        case .logowanie: tr("Otwieraj przy logowaniu")
         }
     }
 

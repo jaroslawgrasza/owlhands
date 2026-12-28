@@ -1,0 +1,186 @@
+{
+ "Robię to, co zwykle.": {
+  "en": "Doing the usual.",
+  "es": "Haciendo lo de siempre."
+ },
+ "Minimalizuję {co}.": {
+  "en": "Minimizing {co}.",
+  "es": "Minimizo {co}."
+ },
+ "Minimalizuję okno.": {
+  "en": "Minimizing the window.",
+  "es": "Minimizo la ventana."
+ },
+ "Otwieram {co}.": {
+  "en": "Opening {co}.",
+  "es": "Abro {co}."
+ },
+ "Od {czas}.": {
+  "en": "From {czas}.",
+  "es": "Desde {czas}."
+ },
+ "Zatrzymane.": {
+  "en": "Paused.",
+  "es": "En pausa."
+ },
+ "Gra dalej.": {
+  "en": "Playing again.",
+  "es": "Vuelve a sonar."
+ },
+ "Następny utwór.": {
+  "en": "Next track.",
+  "es": "Siguiente canción."
+ },
+ "Poprzedni utwór.": {
+  "en": "Previous track.",
+  "es": "Canción anterior."
+ },
+ "Dźwięk wyciszony.": {
+  "en": "Sound muted.",
+  "es": "Sonido silenciado."
+ },
+ "Dźwięk włączony, głośność {ile}%.": {
+  "en": "Sound on, volume {ile}%.",
+  "es": "Sonido activado, volumen al {ile}%."
+ },
+ "Głośność {ile}%.": {
+  "en": "Volume {ile}%.",
+  "es": "Volumen al {ile}%."
+ },
+ "Jasność {ile}%.": {
+  "en": "Brightness {ile}%.",
+  "es": "Brillo al {ile}%."
+ },
+ "Gotowe.": {
+  "en": "Done.",
+  "es": "Listo."
+ },
+ "udane": {
+  "en": "done",
+  "es": "hecho"
+ },
+ "przerwane": {
+  "en": "interrupted",
+  "es": "interrumpido"
+ },
+ "nieudane": {
+  "en": "failed",
+  "es": "fallido"
+ },
+ "kroki: {kroki}": {
+  "en": "steps: {kroki}",
+  "es": "pasos: {kroki}"
+ },
+ "(tylko na teraz)": {
+  "en": "(just for now)",
+  "es": "(solo por ahora)"
+ },
+ "(na jednej ze stron)": {
+  "en": "(on one of the sites)",
+  "es": "(en uno de los sitios)"
+ },
+ "(tylko na {strona})": {
+  "en": "(only on {strona})",
+  "es": "(solo en {strona})"
+ },
+ "Fakty ({ile}). Żeby któryś usunąć, powiedz: zapomnij fakt i numer.": {
+  "en": "Facts ({ile}). To delete one, say: forget fact and its number.",
+  "es": "Datos ({ile}). Para borrar uno, di: olvida el dato y su número."
+ },
+ "Drogi ({ile}). Żeby którąś usunąć, powiedz: zapomnij drogę i numer.": {
+  "en": "Ways of doing things ({ile}). To delete one, say: forget way and its number.",
+  "es": "Formas de hacer las cosas ({ile}). Para borrar una, di: olvida la forma y su número."
+ },
+ "sprawdzona": {
+  "en": "proven",
+  "es": "comprobada"
+ },
+ "próbna": {
+  "en": "trial",
+  "es": "a prueba"
+ },
+ "udana {ile} razy": {
+  "en": "successful runs: {ile}",
+  "es": "veces que ha funcionado: {ile}"
+ },
+ "może ruszyć bez pytania modelu": {
+  "en": "can run without asking the model",
+  "es": "puede empezar sin preguntar al modelo"
+ },
+ "Programy i strony, których menu i przyciski zna ({ile}). Żeby to usunąć, powiedz: zapomnij mapę.": {
+  "en": "Apps and sites whose menus and buttons it knows ({ile}). To delete this, say: forget the map.",
+  "es": "Apps y sitios cuyos menús y botones conoce ({ile}). Para borrarlo, di: olvida el mapa."
+ },
+ "Co gdzie pomaga, gdy zwykła droga zawodzi ({ile}). Znika razem z mapą.": {
+  "en": "What helps where when the usual way fails ({ile}). Goes away with the map.",
+  "es": "Qué ayuda y dónde cuando falla lo habitual ({ile}). Desaparece junto con el mapa."
+ },
+ "Zadań czeka na naukę: {ile}.": {
+  "en": "Tasks waiting to be learned from: {ile}.",
+  "es": "Tareas de las que aún falta aprender: {ile}."
+ },
+ "Ostatnie polecenia": {
+  "en": "Recent requests",
+  "es": "Peticiones recientes"
+ },
+ "Wszystko leży w pliku {plik}. Skasowanie go kasuje całą pamięć.": {
+  "en": "Everything is in the file {plik}. Deleting it deletes the whole memory.",
+  "es": "Todo está en el archivo {plik}. Si lo borras, se borra toda la memoria."
+ },
+ "Obok leżą uszkodzone kopie, które same znikną po miesiącu:": {
+  "en": "Next to it are damaged copies, which will disappear on their own after a month:",
+  "es": "Al lado hay copias dañadas que desaparecerán solas al cabo de un mes:"
+ },
+ "klawiatura": {
+  "en": "keyboard",
+  "es": "teclado"
+ },
+ "schowek": {
+  "en": "clipboard",
+  "es": "portapapeles"
+ },
+ "wprost do pola": {
+  "en": "straight into the field",
+  "es": "directo al campo"
+ },
+ "klawisze prosto do programu": {
+  "en": "keys sent straight to the app",
+  "es": "teclas enviadas directo a la app"
+ },
+ "pisanie": {
+  "en": "typing",
+  "es": "escritura"
+ },
+ "Czekam": {
+  "en": "Waiting",
+  "es": "Espero"
+ },
+ "aż {co}": {
+  "en": "until {co}",
+  "es": "a que {co}"
+ },
+ "Będę to robić {kiedy}.": {
+  "en": "I’ll do this {kiedy}.",
+  "es": "Lo haré {kiedy}."
+ },
+ "Zrobię to {kiedy}.": {
+  "en": "I’ll do it {kiedy}.",
+  "es": "Lo haré {kiedy}."
+ },
+ "Będę przypominać {kiedy}.": {
+  "en": "I’ll remind you {kiedy}.",
+  "es": "Te lo recordaré {kiedy}."
+ },
+ "Przypomnę {kiedy}.": {
+  "en": "I’ll remind you {kiedy}.",
+  "es": "Te lo recordaré {kiedy}."
+ },
+ "Miało być {kiedy}: {co}": {
+  "en": "Due {kiedy}: {co}",
+  "es": "Estaba previsto {kiedy}: {co}"
+ },
+ "Odwołane: {ile} rzeczy.": {
+  "en": "Canceled {ile} things.",
+  "es": "Canceladas {ile} cosas."
+ }
+}

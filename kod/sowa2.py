@@ -30,10 +30,12 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 import traceback
 import unicodedata
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime
@@ -62,6 +64,7 @@ import doswiadczenie
 import drzewo
 import dziupla as dziupla_mod
 import fragment
+import jezyk
 import kamera
 import klucz
 import kolko
@@ -112,10 +115,11 @@ import zapis
 import zgody
 from wyspa import Wyspa, bez_znakow, czas_czytania, klawisze_na_znaki, rozloz, sierotki, uprosc
 from imie import IMIE, WOLACZ
+from jezyk import t, wg, wszystkie
 
 SZEROKOSC = 1280  # zrzut 1280x827: ok. 1400 tokenów obrazu, drobny tekst przez zoom
 DZIENNIK = Path(__file__).parent / "dziennik"
-SYSTEM = """Jesteś Owlhands: asystentką, która na głos obsługuje Maca użytkownika (macOS): widzi ekran, klika, pisze i rysuje po nim.
+SYSTEM = linie.inaczej("""Jesteś Owlhands: asystentką, która na głos obsługuje Maca użytkownika (macOS): widzi ekran, klika, pisze i rysuje po nim.
 Użytkownik może wołać Cię po dawnemu „Sowa”: to też Ty, ale sama mówisz o sobie Owlhands.
 To jedna ciągła rozmowa na żywo: dostajesz po kolei wszystko, co usłyszy mikrofon, za każdym razem ze świeżym zrzutem ekranu.
 Pamiętasz wcześniejsze zdania, swoje akcje i to, co widziałaś na ekranie. Czasem na początku jest streszczenie starszej części.
@@ -219,40 +223,114 @@ użytkownik czyta je, zanim napiszesz resztę. Bez wstępów, bez powtarzania py
 To, czego użytkownik szuka (liczba, godzina, nazwa, tak albo nie), weź w dwie gwiazdki: „Pociąg odjeżdża o **17:42**.” Najwyżej jedno takie miejsce w zdaniu,
 a w „Otworzyłam Safari.” żadnego.
 Tylko gdy użytkownik prosi o wyjaśnienie albo szczegóły i bez nich odpowiedź byłaby bezużyteczna, zacznij ją od „Dłużej: TYTUŁ”, a dalej do 90 słów:
-nową linię zapisz jako \\n, a punkt listy zacznij od „- ”. Taka odpowiedź czeka, aż użytkownik ją zamknie, więc nie nadużywaj jej."""
+nową linię zapisz jako \\n, a punkt listy zacznij od „- ”. Taka odpowiedź czeka, aż użytkownik ją zamknie, więc nie nadużywaj jej.""",
+    # Dalej tylko to, co w innym języku brzmi inaczej: (pl, en, es). Reszta instrukcji jest wspólna, bo model czyta polski tak samo dobrze
+    ("więc mogą zawierać przekręcone słowa; odgaduj rozsądnie.",
+     """więc mogą zawierać przekręcone słowa; odgaduj rozsądnie.
+Użytkownik mówi do Ciebie po angielsku. Te instrukcje, opisy narzędzi i wyniki akcji są po polsku, ale on polskiego nie zna. Wszystko, co zobaczy, piszesz po angielsku, chyba że sam poprosi o inny język:
+odpowiedzi, pytania, etapy planu, nazwy i zadania agentów, przypomnienia i rzeczy na później, minutniki, widgety i mini aplikacje, podpisy na ekranie, notatki, fakty do zapamiętania i to, na co czekasz. Nie przepisuj mu polskich słów
+z instrukcji ani z wyników akcji. Cytaty bierz w “ ”, godziny pisz tak: 5:42 PM, a ułamki z kropką. Bez zmian zostają tylko linie i słowa, którymi mówisz do programu (klik, wpisz, otwórz, przypomnij, „= ”, „Dłużej:”, pytaj, OK):
+te zawsze dokładnie tak, jak w opisie. Przyciski, menu i programy nazywaj tak, jak są na jego ekranie, choć w przykładach bywają polskie. Tekst, który piszesz za niego do kogoś, jest w języku, w którym go podyktował.""",
+     """więc mogą zawierać przekręcone słowa; odgaduj rozsądnie.
+Użytkownik mówi do Ciebie po hiszpańsku. Te instrukcje, opisy narzędzi i wyniki akcji są po polsku, ale on polskiego nie zna. Wszystko, co zobaczy, piszesz po hiszpańsku, chyba że sam poprosi o inny język:
+odpowiedzi, pytania, etapy planu, nazwy i zadania agentów, przypomnienia i rzeczy na później, minutniki, widgety i mini aplikacje, podpisy na ekranie, notatki, fakty do zapamiętania i to, na co czekasz. Nie przepisuj mu polskich słów
+z instrukcji ani z wyników akcji. Cytaty bierz w « », a pytania i okrzyki zaczynaj od ¿ i ¡. Bez zmian zostają tylko linie i słowa, którymi mówisz do programu (klik, wpisz, otwórz, przypomnij, „= ”, „Dłużej:”, pytaj, OK):
+te zawsze dokładnie tak, jak w opisie. Przyciski, menu i programy nazywaj tak, jak są na jego ekranie, choć w przykładach bywają polskie. Tekst, który piszesz za niego do kogoś, jest w języku, w którym go podyktował."""),
+    ("„A jakbym jechał samochodem?”", "“What if I drive?”", "«¿Y si voy en coche?»"),
+    ("„Strasznie wąskie”", "“Way too narrow”", "«Demasiado estrecha»"),
+    ("„A ile to kosztuje?”", "“And how much is it?”", "«¿Y cuánto cuesta?»"),
+    ("„Serio?”, „na pewno?”", "“Really?”, “are you sure?”", "«¿En serio?», «¿seguro?»"),
+    ("""Rozpoznawanie mowy często pisze pierwszą albo trzecią osobę zamiast trybu rozkazującego („odpala program”, „skopiuję ten plik”
+  to „odpal”, „skopiuj”) i ucina końcówki.""",
+     """Rozpoznawanie mowy myli słowa, które brzmią tak samo albo podobnie (“right an email” to “write an email”, “clothes this window”
+  to “close this window”), i gubi krótkie słowa.""",
+     """Rozpoznawanie mowy często pisze inną osobę albo inny czas zamiast trybu rozkazującego («abro el programa», «copió este archivo»
+  to «abre», «copia»), gubi akcenty i ucina końcówki."""),
+    ("„tutaj”, „na telewizorze” albo „na tym drugim”", "“here”, “on the TV” albo “on the other one”", "«aquí», «en la tele» albo «en la otra»"),
+    linie.NA_STRONIE,
+    ("(„przeklikuj dalej”, „szukaj”, „przejrzyj wszystkie”)", "(“keep clicking”, “keep looking”, “go through all of them”)", "(«sigue pasando», «sigue buscando», «revísalos todos»)"),
+    ("„Nie znalazłam” mów", "“I couldn’t find it” mów", "«No lo he encontrado» mów"),
+    ("(„na zielono tańszy”)", "(“the cheaper one is in green”)", "(«en verde, el más barato»)"),
+    ("Gdy mówi „w tle”, „na boku”, „nie przeszkadzaj mi”\nalbo „ja w tym czasie”", "Gdy mówi “in the background”, “on the side”, “don’t disturb me”\nalbo “meanwhile I’ll…”",
+     "Gdy mówi «en segundo plano», «por detrás», «sin molestarme»\nalbo «mientras yo…»"),
+    ("(„otwórz”, „pokaż”, „włącz film”)", "(“open”, “show me”, “play the movie”)", "(«abre», «muéstrame», «pon la película»)"),
+    ("i gdy mówi „w tle”, a rzeczy", "i gdy mówi “in the background”, a rzeczy", "i gdy mówi «en segundo plano», a rzeczy"),
+    ("zakoncz słowem „Pokazuję.”", "zakoncz słowami “Here it is.”", "zakoncz słowami «Aquí está.»"),
+    ("„Sesja Claude'a”, „Claude w tle” i „to, co mu zleciłaś”", "“The Claude session”, “Claude in the background” i “what you gave it to do”", "«La sesión de Claude», «Claude en segundo plano» i «lo que le encargaste»"),
+    ("""Na koniec napisz po polsku, w formie żeńskiej, co zrobiłaś albo odpowiedź na pytanie. O użytkowniku pisz w tej formie, w jakiej sam mówi o sobie („zrobiłem” albo
+„zrobiłam”), a dopóki jej nie słychać, omijaj ją („tak jak w prośbie” zamiast „tak jak prosiłeś”).""",
+     """Na koniec napisz po angielsku, w pierwszej osobie i swobodnie, tak jak się mówi (“I’ve”, “it’s”), co zrobiłaś albo odpowiedź na pytanie.""",
+     """Na koniec napisz po hiszpańsku, neutralnie i bez regionalizmów, co zrobiłaś albo odpowiedź na pytanie. Do użytkownika mów na «tú», a o sobie w rodzaju żeńskim («estoy lista»). O nim pisz w tym rodzaju,
+w jakim sam mówi o sobie («cansado» albo «cansada»), a dopóki go nie słychać, omijaj go («cuando termines» zamiast «cuando estés listo»)."""),
+    ("„Pociąg odjeżdża o **17:42**.”", "“The train leaves at **5:42 PM**.”", "«El tren sale a las **17:42**.»"),
+    ("a w „Otworzyłam Safari.” żadnego", "a w “I opened Safari.” żadnego", "a w «He abierto Safari.» żadnego"))
 
-AUTO_WLACZONY = ("tryb auto jest włączony. Rób kroki bez pytania o pozwolenie, także zdaniem, i nie kończ zadania w połowie, żeby spytać, czy dalej. O pieniądze, kasowanie na dobre i rzeczy, "
-                 "których użytkownik nie kazał, zapyta program. Znak „pytaj” stawiaj jak dotąd: program sam oceni, czy naprawdę pytać. Napisanej wiadomości do ludzi bez „wyślij” dalej nie wysyłaj.")
+AUTO_WLACZONY = linie.inaczej("tryb auto jest włączony. Rób kroki bez pytania o pozwolenie, także zdaniem, i nie kończ zadania w połowie, żeby spytać, czy dalej. O pieniądze, kasowanie na dobre i rzeczy, "
+                 "których użytkownik nie kazał, zapyta program. Znak „pytaj” stawiaj jak dotąd: program sam oceni, czy naprawdę pytać. Napisanej wiadomości do ludzi bez „wyślij” dalej nie wysyłaj.",
+                              ("bez „wyślij”", "bez “send”", "bez «envía»"))
 AUTO_WYLACZONY = "tryb auto jest wyłączony. O zgodę na ryzykowne akcje program pyta jak zwykle."
 
-SLOWO = re.compile(rf"^\W*(?:hej\W+|hey\W+)?{WOLACZ}\b\W*(.*)$", re.I | re.S)
-STOP = re.compile(r"\b(stop|stój|przestań|przerwij|anuluj)\b", re.I)
-SAM_STOP = re.compile(r"\W*(?:stop|stój|przestań)\W*", re.I)   # „anuluj” i „przerwij” miewają dalszy ciąg: „anuluj (oddech) jutrzejsze spotkanie”
+SLOWO = re.compile(r"^\W*" + wg(pl=r"(?:hej\W+|hey\W+)?", en=r"(?:(?:hey|hi|hello|ok|okay)\W+)?", es=r"(?:(?:oye|hola|eh|ey|hey|hi|ok|okay|che)\W+)?") + rf"{WOLACZ}\b\W*(.*)$", re.I | re.S)
+# Po hiszpańsku „para” to i „stój”, i „dla”. Zatrzymuje, gdy jest całym zdaniem albo stoi osobno: „no, para”, „para ya”, „oye, para, que no es ese”. „Ábrelo para mí” i „para mañana…” nie zatrzymują.
+_PRZED_PARA, _PO_PARA = r"(?:^\W*|[.,;:!?…]\s*[¡¿]?|\b(?:no|ya|eh|ey|hey|oye|oiga|vale|bueno|espera|stop|ok|che|por favor|sowa|owl ?hands)\W+)", r"(?:(?:\W+(?:ya|para|pará|stop|por favor|un momento|un segundo|un minuto|un poco|un ratito|tantito|de una vez|ahora mismo|ahí|todo|sowa|owl ?hands))*\W*$|(?=\s*[.,;:!?…]))"
+STOP = re.compile(wg(
+    pl=r"\b(stop|stój|przestań|przerwij|anuluj)\b",
+    en=r"(?<!don['’]t )(?<!do not )(?<!never )(?<!non-)(?<!non )(?<!\bbus )(?<!\btram )(?<!\btrain )(?<!\bmetro )(?<!\bsubway )(?<!\bpit )(?<!\bfull )(?<!\bnext )(?<!\blast )(?<!\ba )(?<!can['’]t )(?<!won['’]t )(?<!doesn['’]t )(?<!couldn['’]t )(?<!\bif I )(?<!\bif we )(?<!\bif you )\b(?:stop(?! (?:signs?|by|loss|off at|in at)\b)|cancel|abort|halt|quit (?:it|that|(?:doing|clicking|typing|scrolling|moving|talking|playing|opening)(?: that| this| it)?)|cut it out|knock it off)\b",
+    es=r"[¡¿]*(?:(?<!sin )\b(?:stop|detente|detenete|det[eé]n(?:l[oa]s?|te)?|det[eé]ngan?se|basta(?! con\b)|p[aá]r(?:a|e)(?:te|l[eoa]s?)|p[aá]rese|(?<!\bno )que pares|(?<!\bno )(?:tienes|ten[eé]s|hay|tiene) que parar|"
+       r"(?<!se )(?:cancel[aáe]|anul[aáe]|interrump[eaí])|canc[eé]l[ae]l[oa]s?|an[uú]l[ae]l[oa]s?|interr[uú]mp[ea]l[oa]s?|(?<!no )(?:par[aáe]|dej[aáe]) de \w+[aeiáéí]r(?:me|te|se|l[aeo]s?)*|(?:puedes|pod[eé]s|podr[ií]as|puede) parar)\b"
+       rf"|{_PRZED_PARA}(?:par[aáe]|paren|parad|alto|quiet[oa])\b{_PO_PARA})"), re.I)
+# To samo słowo w pytaniu, które wisi. Nazwa przycisku jest z ekranu, więc bywa w każdym języku.
+STOP_W_PYTANIU = re.compile(r"\b" + wszystkie(r"stop|stój|przestań|przerwij|anuluj", r"cancel|abort|halt", r"cancela|cancelar|cancele|detener|det[eé]n|parar|anular|interrumpir") + r"\b", re.I)
+SAM_STOP = re.compile(wg(pl=r"\W*(?:stop|stój|przestań)\W*", en=r"\W*(?:stop|halt)(?: it| that| now)?\W*", es=r"\W*(?:stop|par[aáe]|p[aá]rate|detente|detenete|alto|basta)(?: ya)?\W*"), re.I)   # „anuluj” i „przerwij” miewają dalszy ciąg: „anuluj (oddech) jutrzejsze spotkanie”
 # słowa, które przy „stop” nie są jeszcze poleceniem: „nie, stop, już wystarczy”
-PRZY_STOP = set("""stop stój przestań przerwij anuluj nie no już to ten ta te tego tej tę się rób robić sowa sowo owlhands owl hands dobra dobrze ok okej dość wystarczy
-    zostaw czekaj poczekaj proszę halo ej hej weź teraz natychmiast wszystko tak dzięki dziękuję""".split())
-SCHOWAJ = re.compile(r"(?:dobra |ok |okej |dzięki |już )?(?:schowaj|ukryj)(?: (?:to|go|ją|je|ich|już|podgląd|agenta|agentów|widget|aplikację|wykres|listę|minutnik|zdjęci[ae]|kartę|odpowiedź))*|zamknij (?:ten )?(?:podgląd(?: agenta| agentów)?|widget)", re.I)
-POKAZUJE = re.compile(r"\W*(?:już )?(?:pokazuję|proszę|gotowe|oto|masz)\b[^.!?]{0,45}[.!?]?\s*", re.I)
+PRZY_STOP = set(wg(pl="""stop stój przestań przerwij anuluj nie no już to ten ta te tego tej tę się rób robić sowa sowo owlhands owl hands dobra dobrze ok okej dość wystarczy
+    zostaw czekaj poczekaj proszę halo ej hej weź teraz natychmiast wszystko tak dzięki dziękuję""",
+                   en="""stop cancel abort halt quit cut knock out off it that this these those the one no nope not wrong now already just please hey ok okay alright all right enough
+    leave wait hold on everything yes thanks thank you don t s doing do whoa owlhands owl hands sowa""",
+                   es="""stop para pará pare paren parad párate parate detente detenete detén deten detenlo deténgase alto quieto quieta basta cancela cancelá cancele cancélalo cancelalo cancélala
+    anula anulá anule anúlalo interrumpe interrumpa deja dejá deje de hacer haciendo puedes podés parar no ya eso esto ese esa este esta lo la así asi más mas nada oye eh ey hey che
+    espera esperá espere un momento segundo ahora mismo ahí todo sí si vale bueno bien suficiente déjalo dejalo por favor ok okey gracias owlhands owl hands sowa""").split())
+SCHOWAJ = re.compile(wg(
+    pl=r"(?:dobra |ok |okej |dzięki |już )?(?:schowaj|ukryj)(?: (?:to|go|ją|je|ich|już|podgląd|agenta|agentów|widget|aplikację|wykres|listę|minutnik|zdjęci[ae]|kartę|odpowiedź))*|zamknij (?:ten )?(?:podgląd(?: agenta| agentów)?|widget)",
+    en=r"(?:(?:ok|okay|alright|thanks|thank you|now)\W+)?(?:(?:hide|dismiss|put away)(?: (?:it|that|this|them|these|the|now|away|please|preview|agents?|agent['’]s|widget|app|chart|graph|list|timer|photos?|pictures?|card|answer))*"
+       r"|put (?:it|that|this|them) away|close (?:the |this |that )?(?:(?:agents? )?preview|widget))",
+    es=r"(?:(?:vale|ok|okey|gracias|bueno|ya)\W+)?(?:(?:oc[uú]lt[aáe]|esc[oó]nd[eéa]|qu[ií]t[aáe])(?:me)?(?:l[oa]s?)?(?: (?:esto|eso|este|esta|ese|esa|el|la|los|las|ya|de|del|por favor|vista previa|agentes?|widget|aplicación|app|gráfic[oa]|lista|temporizador|fotos?|im[aá]gen(?:es)?|tarjeta|respuesta))*"
+       r"|cierra (?:la |el |esta |este )?(?:vista previa(?: del agente| de los agentes)?|widget))"), re.I)
+POKAZUJE = re.compile(wg(   # „Pokazuję.” podstawia program (widgety.POKAZUJE), resztę pisze model
+    pl=r"\W*(?:już )?(?:pokazuję|proszę|gotowe|oto|masz)\b[^.!?]{0,45}[.!?]?\s*",
+    en=r"\W*(?:here(?:['’]s| it is| you go| you are| they are| is| are)|there you go|showing|done|all set|pokazuję)\b[^.!?]{0,45}[.!?]?\s*",
+    es=r"\W*(?:ya )?(?:aqu[ií]|ah[ií]|te l[oa]s? muestro|te muestro|mostrando|list[oa]|hecho|pokazuję)\b[^.!?]{0,45}[.!?]?\s*"), re.I)
 OBRAZKI = (".png", ".jpg", ".jpeg", ".webp", ".heic", ".gif")
 # Odpowiedź na pytanie z wyspy ocenia zgody.py: oczywiste „tak” i „nie” od razu, resztę („no leć z tym”, „to nie to okno”) model
 # razem z treścią pytania. Te dwie listy mówią tylko, czy krótkie zdanie wygląda na odpowiedź dla Sowy.
 NA_TAK_S = 15         # tyle wisi pytanie, gdy nikt się nie odzywa
 CHWILA_S = 10         # tyle po machnięciu Sowa czeka na zdanie, a obudzona ze snu: tyle ciszy, zanim zaśnie z powrotem
 NA_TAK_NAJDLUZEJ_S = 45  # kto zaczął mówić, dokończy, ale gadający telewizor nie trzyma pytania bez końca
-TAK = re.compile(r"\b(tak|potwierdzam|dawaj|ok|okej|jasne|dobra|dobrze|pewnie|[sś]mia[lł]o|mo[zż]na|zr[oó]b|r[oó]b|"
-                 r"zamknij|zamykaj|wy[sś]lij|wysy[lł]aj|usu[nń]|usuwaj|kliknij|klikaj|naci[sś]nij|wyjd[zź]|"
-                 r"zatwierd[zź]|zatwierdzam|pozwalam|zezwalam|zgoda|zgadzam)\b", re.I)
-NIE = re.compile(r"\b(nie|anuluj|zostaw|czekaj|poczekaj|st[oó]j|stop)\b", re.I)
+TAK = re.compile(wg(pl=r"\b(tak|potwierdzam|dawaj|ok|okej|jasne|dobra|dobrze|pewnie|[sś]mia[lł]o|mo[zż]na|zr[oó]b|r[oó]b|"
+                       r"zamknij|zamykaj|wy[sś]lij|wysy[lł]aj|usu[nń]|usuwaj|kliknij|klikaj|naci[sś]nij|wyjd[zź]|"
+                       r"zatwierd[zź]|zatwierdzam|pozwalam|zezwalam|zgoda|zgadzam)\b",
+                    en=r"\b(yes|yeah|yep|yup|ok|okay|sure|fine|alright|all right|go ahead|go for it|do it|do that|please do|of course|absolutely|definitely|correct|"
+                       r"close|send|delete|remove|click|press|quit|exit|log out|sign out|confirm(?:ed)?|approved?|allow|permit|i agree|agreed)\b",
+                    es=r"\b(s[ií]|vale|dale|ok|okey|okay|claro|bueno|bien|venga|adelante|de acuerdo|por supuesto|seguro|correcto|perfecto|h[aá]zlo|hacelo|h[aá]galo|"
+                       r"ci[eé]rra(?:l[oa]s?)?|cierre|cerr[aá]|env[ií]a(?:l[oa]s?)?|env[ií]e|m[aá]nd[aáe](?:l[oa]s?)?|b[oó]rra(?:l[oa]s?)?|borr[aáe]|el[ií]min[aáe](?:l[oa]s?)?|haz clic|puls[aáe]|sal|"
+                       r"conf[ií]rm[oaáe](?:l[oa]s?)?|acepto|apruebo|autorizo|permito)\b"), re.I)
+NIE = re.compile(wg(pl=r"\b(nie|anuluj|zostaw|czekaj|poczekaj|st[oó]j|stop)\b", en=r"\b(no|nope|nah|not|don['’]?t|never|never ?mind|cancel|leave|wait|hold on|hang on|skip|stop)\b",
+                    es=r"\b(no|nada|nunca|tampoco|cancel[aáe]|canc[eé]lal[oa]|d[eé]j[aáe](?:l[oa]s?)?|esper[aáe]|olv[ií]d[aáe](?:l[oa])?|par[aáe]|detente|detenete|alto|stop)\b"), re.I)
 # Przy ostrożności „pyta przy zmianach”: przyciski, które coś zapisują albo zatwierdzają, choć zwykle nie są groźne.
-ZMIENIA = re.compile(r"^\W*(?:zapisz|zapisuj|zastosuj|zatwierd|potwierd|zmie[nń]|dodaj|utw[oó]rz|zainstaluj|aktualizuj|akceptuj|zaakceptuj|zg[oó]d|prze[nł]|wklej|zast[aą]p|ok\b|save|apply|confirm|change|add\b|create|install|update|accept|agree|move|replace|submit)", re.I)
+ZMIENIA = re.compile(r"^\W*" + wszystkie(r"zapisz|zapisuj|zastosuj|zatwierd|potwierd|zmie[nń]|dodaj|utw[oó]rz|zainstaluj|aktualizuj|akceptuj|zaakceptuj|zg[oó]d|prze[nł]|wklej|zast[aą]p|ok\b",
+                                          r"save|apply|confirm|change|add\b|create|install|update|accept|agree|move|replace|submit|paste|approve|rename",
+                                          r"guard|aplic(?:a|á|ar)\b|confirm|cambi|a[nñ]ad|agreg|crea|instal|actualiz|acept|aprob|aprueb|de acuerdo|m[ou]ev|mover|reemplaz|sustitu|peg(?:a|á|ar)\b|renombr|modific"), re.I)
 WYNIK_DLUGI = 180   # znaków: dłuższy wynik agenta dostaje tytuł i czeka na przeczytanie
 # ostatnie zdanie Sowy czeka na decyzję: wtedy samo „tak” albo „nie” jest odpowiedzią dla niej, a nie szumem z pokoju
-PROSI = re.compile(r"\?|zatwierd|potwierd|powiedz|czekam|daj zna[cć]|zdecyduj|wybierz", re.I)
+PROSI = re.compile(wg(pl=r"\?|zatwierd|potwierd|powiedz|czekam|daj zna[cć]|zdecyduj|wybierz", en=r"\?|approve|confirm|\btell me|\bsay\b|waiting|let me know|\bdecide|\bchoose|\bpick\b",
+                      es=r"\?|aprueb|aprob|confirm|\bd[ií]me|\bdi\b|espero|av[ií]same|decide|\belige|escoge"), re.I)
 CZEKA_NA_ODPOWIEDZ_S = 90
 RDZEN = re.compile(r"\d{2,}|\w{5,}")   # słowa, po których widać, że mowa o tym samym
 ZAMYKA_S = 2.5       # tyle program ma na zamknięcie się; kto jeszcze działa, zwykle o coś pyta
 # „Zamknij kartę” to nie zgoda na zamknięcie całego Safari: ma paść nazwa tego programu albo słowo o programach
-O_PROGRAMACH = re.compile(r"\b(?:(?:wszystk|pozamyk)\w*\b(?!\W+(?:\w+\W+){0,2}(?:kart|okn|okien|zak[łl]ad))|program\w*|aplikacj\w*|ap+k\w+|gr[aęyą]\b|gier\b)", re.I)
+O_PROGRAMACH = re.compile(wg(pl=r"\b(?:(?:wszystk|pozamyk)\w*\b(?!\W+(?:\w+\W+){0,2}(?:kart|okn|okien|zak[łl]ad))|program\w*|aplikacj\w*|ap+k\w+|gr[aęyą]\b|gier\b)",
+                             en=r"(?s:^(?!.*\b(?:tabs?|windows?|bookmarks?|all right)\b).*\b(?:everything|all)\b)|\b(?:programs?|apps?|applications?|games?)\b",
+                             es=r"(?s:^(?!.*\b(?:pestañas?|ventanas?|marcadores)\b).*(?<!del )\btod[oa]s?\b)|\b(?:programas?|aplicaci[oó]n(?:es)?|apps?|juegos?)\b"), re.I)
 STRONA_S, TA_SAMA_STRONA_S = 5.0, 0.8   # tyle czekamy, aż otwarta strona się pokaże; po tylu ta sama co przedtem też się liczy
 PRZERWA_S = 2.0      # tyle bez klawisza i kliku, żeby polecenie o ustalonej porze nie weszło użytkownikowi w środek pisania
 PRZERWY_NAJDLUZEJ_S = 120   # a po takim czekaniu rusza i tak
@@ -261,26 +339,68 @@ PRZED_POWROTEM_S = 4.0   # doczekała się i zaraz ruszy: najwyżej tyle czeka, 
 PRZERWA_OBOK_S = 3.0     # a gdy on pracuje w innym programie, tyle ciszy znaczy, że zrobił przerwę
 OBOK_NAJDLUZEJ_S = 60.0  # kto nie zrobił jej przez tyle, temu okna nie zabiera, tylko pyta, kiedy może
 MA_SWOJ_CEL = {"otworz_strone", "otworz_aplikacje", "zamknij_aplikacje", "uloz_okna"}   # mówią z nazwy, czego dotyczą, więc nie jest ważne, co stoi z przodu
-PO_AWARII = "Claude chwilowo nie odpowiada. Za chwilę powiedz „dokończ”."   # część już zrobiona, więc powtórzone polecenie zrobiłoby ją drugi raz
+PO_AWARII = t("Claude chwilowo nie odpowiada. Za chwilę powiedz „dokończ”.")   # część już zrobiona, więc powtórzone polecenie zrobiłoby ją drugi raz
 PRZECZYTA_S = 0.5        # tyle po pojawieniu się pytania nikt jeszcze nie wie, o co w nim chodzi
 PO_ZAMYKANIU_S = 120     # tak długo po „zamknij tę kartę” „i jeszcze tę obok” znaczy to samo
-OD_ZGODY = re.compile(r"\W*(?:no\W+)?(?:tak|jasne|pewnie|dobra|okej|ok|potwierdzam|pozwalam|zgadzam)\b", re.I)
+OD_ZGODY = re.compile(wg(pl=r"\W*(?:no\W+)?(?:tak|jasne|pewnie|dobra|okej|ok|potwierdzam|pozwalam|zgadzam)\b", en=r"\W*(?:(?:oh|well)\W+)?(?:yes|yeah|yep|yup|sure|ok|okay|of course|go ahead|do it|i confirm|confirmed?|i agree|agreed)\b",
+                         es=r"\W*(?:(?:bueno|pues|ah)\W+)?(?:s[ií]|claro|vale|dale|ok|okey|okay|de acuerdo|por supuesto|adelante|h[aá]zlo|confirmo|acepto|autorizo)\b"), re.I)
 TERMINALE = przod_mod.TERMINALE
 ZACHETA = re.compile(r"[^$%#>❯➜»λ;|&]*[$%#>❯➜»λ]\s*")   # cała linia to sama zachęta, a po jej znaku nic nie stoi; gdy to nie jest pewne, linię widać w pytaniu
-WKLEJ = re.compile(r"\W*(?:wklej|paste)", re.I)
-TYLKO_WKLEJ = re.compile(r"\W*(?:wklej|paste)(?:\W+(?:tekst|text|jako|as|zwykły|plain|cmd|command|v))*\W*", re.I)   # „Wklej zaznaczenie” wkleja coś innego niż schowek
+WKLEJ = re.compile(r"\W*(?:wklej|paste|peg(?:ar|a|ue|á)\b)", re.I)   # menu bywa w każdym języku
+TYLKO_WKLEJ = re.compile(r"\W*(?:wklej|paste|peg(?:ar|a|ue|á))(?:\W+(?:tekst|text|texto|jako|as|como|zwykły|plain|sin|formato|cmd|command|comando|v))*\W*", re.I)   # „Wklej zaznaczenie” wkleja coś innego niż schowek
 OTWIERA_MENU = {"AXMenuBarItem", "AXMenuButton", "AXPopUpButton"}
 NIEGROZNE_CTRL = {"a", "b", "c", "e", "f", "k", "l", "n", "p", "r", "u", "w", "z"}   # chodzą po linii, kasują ją albo przerywają; każdy inny, na przykład ctrl+j, może ją wykonać
-KONSOLA = re.compile(r"terminal|konsol|console|\bshell\b|\brepl\b|powershell", re.I)   # pole w edytorze kodu albo w przeglądarce, które też jest terminalem
+KONSOLA = re.compile(wszystkie(r"terminal|konsol", r"console|\bshell\b|\brepl\b|powershell", r"consola|s[ií]mbolo del sistema"), re.I)   # pole w edytorze kodu albo w przeglądarce, które też jest terminalem
 ZEGAR = re.compile(r"[\d:.,%]+")   # to zmienia się w nazwach samo
 MILCZY_PO_STOP_S = 3.0   # tyle wyspa jest pusta, zanim pokaże następną wieść z kolejki
-PROSI_O_WIDZENIE = re.compile(r"\b(pat[rż]\w*|popatrz\w*|wid[zź]\w*|ogląda\w*|obserw\w*|śled[zź]\w*|pilnuj\w*|zerka\w*|ekran\w*)", re.I)
+# Po angielsku i hiszpańsku jedno słowo to za mało: „look”, „see”, „mira” i „a ver” padają w co drugim zdaniu. Musi być w nim jeszcze stałość („all the time”, „siempre”) albo wprost pilnowanie ekranu.
+_EKRANU = wg(pl="", en=r"\b(?:my|the|this) (?:mac['’]s |whole |entire )?(?:screens?|displays?)\b(?!\s*(?:recording|shots?|saver|time|shar\w+)\b)", es=r"(?<!captura de )\b(?:mi|la|esta|toda la|toda mi) pantalla\b(?! completa| de (?:inicio|bloqueo))")
+_CIAGLE = wg(pl="", en=r"\b(?:all the time|the whole time|at all times|constantly|continuously|continually|permanently|always|non-?stop|from now on)\b", es=r"\b(?:siempre|todo el (?:tiempo|rato|d[ií]a)|en todo momento|constantemente|continuamente|permanentemente|sin parar|(?:de|a partir de|desde) ahora(?: en adelante)?)\b")
+_WSZYSTKO = wg(pl="", en=rf"(?:\W*$|[^,.;!?]{{0,10}}{_EKRANU}|(?: (?:it|everything|what i do|what i['’]m doing|my mac))? {_CIAGLE})", es=rf"(?:\W*$|[^,.;!?]{{0,10}}{_EKRANU}|(?: (?:todo|(?:todo )?lo que hago|(?:mi|el) mac))? {_CIAGLE})")   # „keep watching the movie” to co innego
+PROSI_O_WIDZENIE = re.compile(wg(
+    pl=r"\b(pat[rż]\w*|popatrz\w*|wid[zź]\w*|ogląda\w*|obserw\w*|śled[zź]\w*|pilnuj\w*|zerka\w*|ekran\w*)",
+    en=rf"\b(?:watch|watching|monitor|monitoring|observe|observing|keep(?:ing)? an eye on)\b[^,.;!?]{{0,20}}{_EKRANU}"
+       rf"|\b(?:keep (?:on )?(?:watching|monitoring|observing)|(?:always|constantly|continuously|permanently) (?:watch|monitor|observe)){_WSZYSTKO}|\b(?:watch|watching|monitor|observe)(?: (?:it|everything|what i do|what i['’]m doing|my mac))? {_CIAGLE}"
+       rf"|\b(?:look|looking|see|seeing|view|viewing)\b(?!,)(?=[^,.;!?]*{_EKRANU})(?=[^,.;!?]*{_CIAGLE})|{_CIAGLE}[^,.;!?]{{0,10}}\b(?:look|see|view)\b[^,.;!?]{{0,10}}{_EKRANU}|\bkeep (?:on )?(?:looking|seeing|viewing)\b[^,.;!?]{{0,10}}{_EKRANU}"
+       r"|\b(?:turn on|switch on|enable|start|activate|resume)\b[^,.;!?]{0,20}\bscreen (?:watching|viewing|vision|monitoring|observation)\b",
+    es=rf"\b(?:vigil(?:a|á|ar|e|es|ando)|observ(?:a|á|ar|e|es|ando)|monitori?z?[ae](?:r|es)?|monitore(?:a|á|ar|e|es|ando))\b[^,.;!?]{{0,20}}{_EKRANU}"
+       rf"|\b(?:(?:sigue|seguí|siga|sigas) (?:mirando|observando|vigilando|monitoreando|monitorizando)|{_CIAGLE} (?:mir[aáe]|mirar|vigil[aáe]r?|observ[aáe]r?)){_WSZYSTKO}"
+       rf"|\b(?:mir[aáe]|mires|mirar|mirando|vigil[aáe]r?|observ[aáe]r?)(?: (?:todo|(?:todo )?lo que hago|(?:mi|el) mac))? {_CIAGLE}"
+       rf"|\b(?:ve|ver|veas|viendo|mir[aáe]|mires|mirar|mirando|f[ií]jate)\b(?!,)(?=[^,.;!?]*{_EKRANU})(?=[^,.;!?]*{_CIAGLE})"
+       r"|\b(?:activ[aáe]|enciend[ea]|encend[eé])\b[^,.;!?]{0,20}\b(?:visi[oó]n|vista|observaci[oó]n|vigilancia|supervisi[oó]n|seguimiento)\b[^,.;!?]{0,20}\bpantalla\b"), re.I)
+# „Nie pomijaj Notatek”: tu przeczenie bywa samą prośbą („stop ignoring Notes”), a „see if it works again” nią nie jest
+_BYLE_CO = wg(pl="", en=r"(?!\s+(?:this|that|these|those|it|if|whether|what|how|why|who|you|me|us)\b)", es=r"(?!\s+(?:esto|eso|est[aeo]s?|es[aeo]s?|si|qu[eé]|lo|c[oó]mo)\b)")
+JUZ_NIE_POMIJAJ = re.compile(wg(
+    pl=r"(?!)",
+    en=r"(?:(?<!don['’]t )(?<!dont )(?<!do not )(?<!never )\bstop|\bdon['’]?t|\bdo not|\bno longer|\bno need to) (?:ignor|skip|exclud|block|avoid)\w*",
+    es=r"\bno (?:me |l[aeo]s? )?(?:ignor|omit|salt|exclu|bloque)\w*|(?<!no )\b(?:dej[aáe]|par[aáe]) de (?:ignor|omit|salt|exclu|bloque)\w*"), re.I)
+ZNOWU_PATRZ = re.compile(wg(
+    pl=PROSI_O_WIDZENIE.pattern,
+    en=rf"\b(?:look(?:ing)? at|watch(?:ing)?|see(?:ing)?|monitor(?:ing)?){_BYLE_CO}[^,.;!?]{{0,40}}\bagain\b|\b(?:you can|you may|feel free to|you['’]re allowed to|it['’]s ok(?:ay)? to) (?:start |now )?(?:look(?:ing)? at|watch(?:ing)?|see(?:ing)?|monitor(?:ing)?)\b{_BYLE_CO}",
+    es=rf"\b(?:volver|vuelv[ea]|volv[eé]) a (?:mirar|ver|observar|vigilar)\b{_BYLE_CO}|\b(?:ya )?(?:puedes|pod[eé]s|puede) (?:mirar|ver|observar|vigilar)\b{_BYLE_CO}|\bmir[aáe]\b(?!,){_BYLE_CO}[^,.;!?]{{0,40}}\b(?:otra vez|de nuevo)\b"), re.I)
+# Przeczenie nigdy nie włącza. Pytanie („are you always watching?”) i opowiadanie o sobie („I always watch…”) też nie są prośbą.
+NIE_WIDZENIE = re.compile(wg(
+    pl=r"(?!)",
+    en=r"\bno\b(?!,)|\b(?:not|never|don['’]?t|doesn['’]?t|can['’]?t|cannot|won['’]?t|shouldn['’]?t|didn['’]?t|quit|disable|turn(?:ed)? off|switch(?:ed)? off|turn (?:it|that|this) off|cancel|avoid|instead of|rather than|forget it|if|unless|whether)\b|(?<!non-)(?<!non )\bstop\b(?! ignor| skip| exclud| block)"
+       r"|\bwithout (?:watch|look|see|monitor|observ)|\b(?:are|were|did|do|does|have|has|why|when|how) (?:you|i|we|they|it)\b|\b(?:i|we|they|he|she|people)(?:['’]m|['’]re| am| are| was| were)? (?:always |constantly |just |only |often |usually |was |were )*(?:watch|look|see|monitor|view)\w*",
+    es=r"\bno\b(?!,)|\b(?:nunca|jam[aá]s|tampoco|ni|desactiv\w*|apag\w*|quit[aáe]\w*|cancel\w*|olv[ií]d\w*|en vez de|en lugar de|por qu[eé]|cu[aá]ndo|c[oó]mo)\b|\b(?:dej[aáe]r?|dejes|par[aáe]) de\b|\bsin (?:mirar|ver|vigilar|observar)"), re.I)
+NIE_AUTO = re.compile(wg(
+    pl=r"(?!)",
+    en=r"\b(?:no|not|never|don['’]?t(?! ask)|doesn['’]?t|shouldn['’]?t|without(?! asking)|stop(?! asking)|quit|exit|leave|disable|(?:turn|switch) off)\b(?!,)[^,.;!?]{0,30}\bauto(?:matic)?\b|\bauto(?:matic)?(?: mode)?\b[^,.;!?]{0,15}\boff\b",
+    es=r"\b(?:no(?! (?:me )?(?:pregunt|pid))|nunca|jam[aá]s|tampoco|sin(?! (?:preguntar|pedir))|desactiv\w*|apag\w*|quit[aáe]\w*|sal(?:ir)?|dej[aáe](?! de (?:preguntar|pedir)))\b(?!,)[^,.;!?]{0,35}\b(?:autom[aá]tico|auto)\b"), re.I)
+O_AUTO = re.compile(wg(pl=r"(?!)", en=r"\bauto(?:matic)?\b|\bwithout asking|\bask", es=r"\b(?:autom[aá]tico|auto)\b|\bsin (?:preguntar|pedir)|\b(?:pregunt|permiso)"), re.I)
+SAMO_NIE = re.compile(wg(pl=r"(?!)", en=r"\W*(?:(?:no|actually|wait)\W+)*(?:no|don['’]?t(?: do (?:it|that))?|never ?mind|forget it|cancel(?: it| that)?|stop)\W*",
+                         es=r"\W*(?:(?:no|espera|mejor)\W+)*(?:no(?: lo hagas)?|olv[ií]dalo|cancela(?:lo)?|canc[eé]lalo|d[eé]jalo)\W*"), re.I)
 PORA_CZEKA_S = 5.0       # przypomnienie najwyżej tyle czeka, aż w pokoju zrobi się cicho: telewizor potrafi nie umilknąć wcale
 WIESC_CZEKA_S = 30.0     # a wynik agenta tyle, bo jemu się nie spieszy
+WSTAJE_PO_S = 0.3        # tyle musi być spokojnie, zanim wstanie od nowa w innym języku
 SEN_S, PO_SNIE_S = 60.0, 20.0   # zegar stał tak długo: Mac spał, a sieć wraca chwilę po nim i agent bez niej poddałby się od razu
 WRACA_NAJWYZEJ = 2       # tyle razy to, co zasłoniło cudze zdanie albo następna praca, pokazuje się od nowa
 ZASLANIA = ("plan", "dziala", "odpowiedz", "pyta", "przerwane", "spoczynek")   # po tym na wyspie nie ma już tego, co było
 DO_OTWARCIA = {".md", ".txt", ".pdf", ".csv", ".png", ".jpg", ".jpeg", ".xlsx", ".docx", ".pptx", ".numbers", ".pages", ".key"}
+# kliknięcie, którego celu nie znamy, i takie, przy którym widać nazwę
+KLIKAM = {"left_click": (t("Klikam"), t("Klikam {co}")), "right_click": (t("Prawy klik"), t("Prawy klik {co}")), "middle_click": (t("Klikam środkiem"), t("Klikam środkiem {co}")),
+          "double_click": (t("Klikam dwa razy"), t("Klikam dwa razy {co}")), "triple_click": (t("Zaznaczam"), t("Zaznaczam {co}"))}
 KLIKI = {"left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag",
          "left_mouse_down", "left_mouse_up"}
 BEZ_SKUTKOW = {"screenshot", "zoom", "cursor_position", "wait", "mouse_move", "scroll"}
@@ -303,18 +423,22 @@ ZOBACZYC_S = 1.0     # „potwierdzam” skończone szybciej po pokazaniu pytani
 DLUGA_S = 5.0        # wiadomość, którą model pisze tak długo, program urywa, gdy użytkownik coś powie; krótsza skończy się, zanim warto zaczynać od nowa
 KOLEJKA_S = 2.0      # a gdy zapisane już akcje potrwają jeszcze tyle, odpadają: model dopisze je na nowo szybciej, niż ręce by je skończyły
 ODSTEP_WTRACEN_S = 10.0   # tyle od jednego urwania do drugiego i za każdym razem dwa razy dłużej: rozmowa w pokoju nie może zagłodzić pracy
-POTAKUJE = set("tak no mhm yhm hm aha dobra dobrze ok okej okay super fajnie ekstra świetnie brawo spoko dzięki dziękuję właśnie jasne pewnie dawaj leć".split())
+POTAKUJE = set(wg(pl="tak no mhm yhm hm aha dobra dobrze ok okej okay super fajnie ekstra świetnie brawo spoko dzięki dziękuję właśnie jasne pewnie dawaj leć",
+                  en="yes yeah yep yup mhm mm hmm hm uh huh aha ok okay fine cool nice great awesome good perfect super wow sure exactly thanks thank you go ahead on",   # „no” po angielsku i hiszpańsku to odmowa
+                  es="sí si mhm hm ajá aja aha ok okey okay vale bien muy genial perfecto estupendo guay chévere súper super gracias claro exacto dale venga adelante bravo fantástico excelente bueno").split())
 WSTRZYMAN = 2        # i tyle razy w jednym zadaniu, potem pyta: telewizor, który nie przestaje mówić, nie może tego odkładać bez końca
 TEN_SAM_EKRAN_S = 60  # tak długo model pamięta zrzut ekranu, na którym nic się nie zmieniło; potem dostaje go jeszcze raz
 ROZMOWA_NAJWIECEJ = 120_000   # tokenów; dłuższą rozmowę zastępuje streszczenie z Pamiec
 ROZMOWA_PO_PRZERWIE = 40_000
-KIERUNKI = {"up": "w górę", "down": "w dół", "left": "w lewo", "right": "w prawo"}
+KIERUNKI = wg(pl={"up": "w górę", "down": "w dół", "left": "w lewo", "right": "w prawo"}, en={k: k for k in ("up", "down", "left", "right")},
+              es={"up": "hacia arriba", "down": "hacia abajo", "left": "a la izquierda", "right": "a la derecha"})
+CUDZYSLOW = wg(pl="„”", en="“”", es="«»")
 WIDAC_DALEJ, KAWALKOW = .8, 10   # „przewiń” zostawia na ekranie piątą część tego, co było, żeby nie zgubić miejsca
 PO_PRZEWIJANIU_S = 60            # tyle po przewijaniu samo „niżej” i „wyżej” znaczy jeszcze przewijanie
 
 
 SPRAWDZONE = re.compile(r"\W*ok\W*", re.I)  # model obejrzał efekt: odpowiedź, która na to czekała, jest prawdziwa
-NIESPRAWDZONA = "Zrobiłam to, ale nie zdążyłam sprawdzić, czy wyszło."
+NIESPRAWDZONA = t("Zrobiłam to, ale nie zdążyłam sprawdzić, czy wyszło.")
 NIC = re.compile(r"[\W_]*")  # sam znak „-”: model nie miał nic do zrobienia ani do powiedzenia
 WIELOKROPEK = re.compile(r"[\W_]*(?:…|\.\.\.)[\W_]*")   # „…”: zdanie urwało się przed najważniejszym, model czeka na resztę
 DOPOWIEDZENIE = object()  # w kolejce pytania: nowe zdanie zamiast „tak/nie”, ryzykowna akcja odpada
@@ -362,8 +486,31 @@ def o_tym_samym(odpowiedz: str, wynik: str, temat: str = "") -> bool:
     return len(a & b) >= 2 and (not b - znane or bool(a & b - znane))
 
 
+def ostatnie_slowo(slowa: str, prosi: Callable[[str], bool], odmawia: Callable[[str], bool]) -> bool:
+    """Czy użytkownik o to prosi. Rozstrzyga ostatnie zdanie, które o tym mówi: „watch my screen”, a potem „no, don’t” to odmowa."""
+    wynik = False
+    for zdanie in filter(str.strip, re.split(r"[.!?;\n]+", slowa)):
+        wynik = False if odmawia(zdanie) or SAMO_NIE.fullmatch(zdanie) else wynik or prosi(zdanie)
+    return wynik
+
+
+def prosi_o_widzenie(slowa: str, pomijane: bool = False) -> bool:
+    """Czy sam użytkownik kazał włączyć stałe widzenie ekranu albo (pomijane) znowu patrzeć na program, który miał być pomijany."""
+    if pomijane:
+        return ostatnie_slowo(slowa, lambda z: (JUZ_NIE_POMIJAJ.search(z) or ZNOWU_PATRZ.search(z)) is not None, lambda z: JUZ_NIE_POMIJAJ.search(z) is None and NIE_WIDZENIE.search(z) is not None)
+    return ostatnie_slowo(slowa, lambda z: PROSI_O_WIDZENIE.search(z) is not None, lambda z: NIE_WIDZENIE.search(z) is not None)
+
+
+def odmawia_auto(zdania: list[str]) -> bool:
+    """Drugi zatrzask obok auto.prosi_o_auto: przeczenie w ostatnim zdaniu o tym trybie nigdy go nie włącza."""
+    odmowa = False
+    for zdanie in filter(str.strip, re.split(r"[.!?;\n]+", "\n".join(zdania))):
+        odmowa = NIE_AUTO.search(zdanie) is not None or SAMO_NIE.fullmatch(zdanie) is not None or odmowa and O_AUTO.search(zdanie) is None
+    return odmowa
+
+
 def o_adres(adres: str) -> str:
-    return f"Otworzyć {cytat(skroty.czytelny(adres), 60)}?"
+    return t("Otworzyć {co}?", co=cytat(skroty.czytelny(adres), 60))
 
 
 def niewidoczny(znak: str) -> bool:
@@ -383,16 +530,16 @@ def o_polecenie(tekst: str, pewna: bool = True, stoi: str | None = None, klawisz
     if pewna and (stoi is None or ZACHETA.fullmatch(stoi)) or stoi is not None and not stoi.strip():
         przed = ""
     else:
-        przed = f" W tej linii stoi już: {dziupla_mod.cytat_wyslania(widoczne_znaki(stoi))}" if stoi else " Nie widzę, czy coś w tej linii już stoi."
-    return f"{f'Uruchomić w terminalu: {cale}' if cale else f'Nacisnąć {klawisz} w terminalu'}?{przed}"
+        przed = " " + (t("W tej linii stoi już: {co}", co=dziupla_mod.cytat_wyslania(widoczne_znaki(stoi))) if stoi else t("Nie widzę, czy coś w tej linii już stoi."))
+    return (t("Uruchomić w terminalu: {co}?", co=cale) if cale else t("Nacisnąć {klawisz} w terminalu?", klawisz=klawisz)) + przed
 
 
 def cytat(tekst: str, ile: int = 38) -> str:
-    tekst = " ".join(str(tekst).split())
+    (otwiera, zamyka), tekst = CUDZYSLOW, " ".join(str(tekst).split())
     if len(tekst) <= ile:
-        return f"„{tekst}”"
+        return f"{otwiera}{tekst}{zamyka}"
     calych = tekst[:ile + 1].rpartition(" ")[0].rstrip(" ,;:-")  # kończymy na całym słowie, chyba że zostałoby go za mało
-    return f"„{calych if len(calych) > ile // 2 else tekst[:ile]}…”"
+    return f"{otwiera}{calych if len(calych) > ile // 2 else tekst[:ile]}…{zamyka}"
 
 
 class Znak(TypedDict, total=False):
@@ -627,9 +774,7 @@ class Zadanie:
                 "Zostaw w polu tylko to, co ma pójść, i wyślij jeszcze raz.")
 
     def zapisz(self, tekst: str, na_ekran: bool = True):
-        for t in tuple(self.tajne):
-            tekst = tekst.replace(t, tajemnice.UKRYTE)
-        tekst = tajemnice.ukryj(tekst)
+        tekst = tajemnice.ukryj(tekst, self.tajne)
         if na_ekran and self.przyjete:
             print(tekst)
         try:
@@ -946,15 +1091,16 @@ class Pulpit(BetaAbstractComputerToolset20260801):
         self.z.udane += 1
         return "[na sucho: nic się nie stało]" if self.sowa.arg.na_sucho else None
 
-    def _klik(self, nazwa, input, opis, **kw):
+    def _klik(self, nazwa, input, **kw):
         x, y = self._pt(input.coordinate)
         cel = self.sowa.nazwa_w_punkcie(x, y)
         if self.postep.ile >= 2 and input.coordinate:
             w, h = self.ekran.rozmiar
             if self.postep.blisko((input.coordinate[0]/w, input.coordinate[1]/h)):
                 raise ToolError("Trzecia próba w tym samym punkcie pominięta. Wybierz inną drogę.")
+        samo, z_celem = KLIKAM[nazwa]
         return self._wykonaj(nazwa, lambda: rece.klik(x, y, flagi=rece.flagi_z(input.text), **kw),
-                             f"{opis} {cytat(cel)}" if cel else opis, (x, y))
+                             z_celem.format(co=cytat(cel)) if cel else samo, (x, y))
 
     # ---- oczy ----
     def screenshot(self, context, input):
@@ -978,7 +1124,7 @@ class Pulpit(BetaAbstractComputerToolset20260801):
         x1, y1 = self._pt([min(v, r - 1) for v, r in zip(input.region[2:], self.ekran.rozmiar)])
         if x1 <= x0 or y1 <= y0:
             raise ToolError("region musi mieć dodatnią szerokość i wysokość")
-        self.sowa.pokaz_akcje(self.z, "Przybliżam", ((x0 + x1) / 2, (y0 + y1) / 2))
+        self.sowa.pokaz_akcje(self.z, t("Przybliżam"), ((x0 + x1) / 2, (y0 + y1) / 2))
         obraz = self.oko.wycinek(x0, y0, x1, y1, najwiecej=self.ekran.rozmiar)
         self.zblizenie = (x0, y0), obraz.width / (x1 - x0), obraz.size
         dane = jpeg(obraz)
@@ -991,19 +1137,19 @@ class Pulpit(BetaAbstractComputerToolset20260801):
 
     # ---- mysz ----
     def left_click(self, context, input):
-        return self._klik("left_click", input, "Klikam")
+        return self._klik("left_click", input)
 
     def right_click(self, context, input):
-        return self._klik("right_click", input, "Prawy klik", prawy=True)
+        return self._klik("right_click", input, prawy=True)
 
     def middle_click(self, context, input):
-        return self._klik("middle_click", input, "Klikam środkiem", srodkowy=True)
+        return self._klik("middle_click", input, srodkowy=True)
 
     def double_click(self, context, input):
-        return self._klik("double_click", input, "Klikam dwa razy", ile=2)
+        return self._klik("double_click", input, ile=2)
 
     def triple_click(self, context, input):
-        return self._klik("triple_click", input, "Zaznaczam", ile=3)
+        return self._klik("triple_click", input, ile=3)
 
     def mouse_move(self, context, input):
         x, y = self._pt(input.coordinate)
@@ -1014,7 +1160,7 @@ class Pulpit(BetaAbstractComputerToolset20260801):
         x0, y0 = self._pt(input.start_coordinate)
         x1, y1 = self._pt(input.coordinate)
         return self._wykonaj("left_click_drag", lambda: rece.przeciagnij(x0, y0, x1, y1, rece.flagi_z(input.text)),
-                             "Przeciągam", (x1, y1))
+                             t("Przeciągam"), (x1, y1))
 
     def left_mouse_down(self, context, input):
         x, y = self.kursor()
@@ -1050,7 +1196,7 @@ class Pulpit(BetaAbstractComputerToolset20260801):
         return self._przewijam(kierunek, przewin, cel)
 
     def _przewijam(self, kierunek: str, przewin, cel):
-        wynik = self._wykonaj("scroll", przewin, f"Przewijam {KIERUNKI.get(kierunek, '')}".strip(), cel)
+        wynik = self._wykonaj("scroll", przewin, t("Przewijam {dokad}", dokad=KIERUNKI.get(kierunek, "")).strip(), cel)
         self.sowa.przewijane = time.time()
         return wynik
 
@@ -1168,8 +1314,8 @@ class Pulpit(BetaAbstractComputerToolset20260801):
         if haslo or tajemnice.pole_tajne(pole.get("nazwa") or "") or krotki and len(tekst.split()) <= 3 and tajemnice.zdanie_tajne(self.z.wlasne_slowa()):
             if len(tekst.strip()) >= 4:
                 self.z.tajne.add(tekst.strip())
-            return "Wpisuję hasło" if haslo else "Wpisuję coś, czego nie zapisuję"
-        return f"Piszę {cytat(tajemnice.ukryj(tekst))}"
+            return t("Wpisuję hasło") if haslo else t("Wpisuję coś, czego nie zapisuję")
+        return t("Piszę {co}", co=cytat(tajemnice.ukryj(tekst)))
 
     def miejsce(self, pole: dict | None = None) -> str:
         """Program i strona, na których pracujemy: po tym pamiętamy, co tu działa."""
@@ -1249,7 +1395,7 @@ class Pulpit(BetaAbstractComputerToolset20260801):
         return None
 
 
-PISZE_SIE = {"aplikacja_w_notchu": "Piszę aplikację", "refleks": "Piszę refleks"}   # program pisze się kilka sekund: niech widać, że to już to
+PISZE_SIE = {"aplikacja_w_notchu": t("Piszę aplikację"), "refleks": t("Piszę refleks")}   # program pisze się kilka sekund: niech widać, że to już to
 
 
 class Ustapi:
@@ -1400,6 +1546,8 @@ class Sowa2:
         self.otwarta = ("", 0.0, "")           # aplikacja otwarta w trakcie mówienia: (ścieżka, kiedy, nazwa)
         self.pomin_tekst = False               # „stop” zadziałał, zanim zdanie się skończyło; jego tekst już nic nie wnosi
         self.konczy = False                    # Sowa się zamyka: żadne nowe zadanie już nie ruszy
+        self.od_nowa = threading.Event()       # ktoś zmienił język w notchu: wstaje od nowa, gdy tylko nic nie przepadnie
+        self.doczyta = False                   # w chwili zmiany coś jeszcze robiła, więc wynik ma dać się przeczytać do końca
         self.mowi_do = 0.0                     # do tej chwili uznajemy, że ktoś mówi
         self.slowa_kiedy, self.rozdane = 0.0, 0   # kiedy ostatnio przybyło słów na żywo; ile zdań pętla już rozdzieliła
         self.zgoda_czeka = None                # „tak” dla agenta, po którym ktoś od razu mówił dalej
@@ -1426,6 +1574,28 @@ class Sowa2:
     def wyslij_raport(self, z, pulpit, numer: str, tresc: str) -> str:
         """Raport z testu refleksu do sesji, na którą użytkownik zgodził się przed jego startem."""
         return do_sesji.DoSesji(narzedzia.Wykonawca(self, z, pulpit, self.funkcje(z, pulpit))).raport(numer, tresc)
+
+    # ---- zmiana języka ----
+    def zmien_jezyk(self, j: str):
+        """Listy słów i instrukcje są już wczytane w starym języku, więc nowy zaczyna działać dopiero po wstaniu od nowa (uruchom)."""
+        if j == jezyk.J:   # rozmyślił się, zanim wstała
+            self.od_nowa.clear()
+            return
+        self.doczyta = not self.nic_nie_przepadnie()
+        self.od_nowa.set()
+        with self.zamek:
+            pyta = self.pytanie_agenta is not None or self.zadanie is not None and self.zadanie.pytanie is not None
+        if self.doczyta and not pyta:   # zasłonięte pytanie dalej czekałoby na „tak”, a wybór i tak widać w ustawieniach
+            self.odpowiedz(t("Zmienię język, gdy skończę to, co robię."))
+
+    def nic_nie_przepadnie(self) -> bool:
+        """Czy da się teraz wstać od nowa. Zadanie, agenci, ich wieści i „czekam, aż…” żyją tylko w tym procesie; minutniki, plany i dyżury są na dysku.
+        Agent, który oddał wynik i tylko czuwa, nie wstrzymuje: potrafi tak godzinami."""
+        return not (self.zadanie or self.proba or self.urwane or self.na_glos.trwa or self.czekanie.w_uchu() or self.teksty.unfinished_tasks or not self.wiesci.empty() or self.nieogloszone
+                    or any(a.stan in agenci_mod.PRZED_WYNIKIEM for a in list(self.agenci.agenci.values())))
+
+    def moze_wstac(self) -> bool:
+        return self.od_nowa.is_set() and self.nic_nie_przepadnie() and (not self.doczyta or time.time() >= self.zajete_do)
 
     def nowa_wyspa(self, pid: int):
         """Wyspa padła i wstała: bez nowego pid i świeżych filtrów byłoby ją widać na zrzutach dla modelu."""
@@ -1553,7 +1723,7 @@ class Sowa2:
     @staticmethod
     def kaze_stop(z: Zadanie, tekst: str) -> bool:
         """„Tak, anuluj.” na „Kliknąć „Anuluj rezerwację”?” to odpowiedź, a nie hamulec: rozstrzygnie ją ocena odpowiedzi."""
-        odpowiada = z.pytanie is not None and STOP.search(z.tresc_pytania) is not None and OD_ZGODY.match(tekst) is not None
+        odpowiada = z.pytanie is not None and STOP_W_PYTANIU.search(z.tresc_pytania) is not None and OD_ZGODY.match(tekst) is not None
         return STOP.search(tekst) is not None and not odpowiada and not zwinnosc.DOSLOWNIE.fullmatch(tekst)
 
     @property
@@ -1710,7 +1880,7 @@ class Sowa2:
             if time.time() - trwal < self.pytanie_od:   # kciuk pokazany, zanim padło pytanie, nie jest odpowiedzią na nie
                 return "za wcześnie"
             if zgoda and not self.kciuk_tu:
-                uwaga = "Kciuk tu nie wystarczy."
+                uwaga = t("Kciuk tu nie wystarczy.")
                 self.pokaz("pyta", **{**self.o_pytaniu, "uwaga": uwaga})
                 return "tylko głosem"
         if pytanie is None:
@@ -1739,7 +1909,7 @@ class Sowa2:
         powiedziane głosem i idzie tą samą drogą. Zgody na wysłanie, usunięcie i zakup dalej nie zastępuje."""
         if self.na_glos.trwa:   # w rozmowie odpowiada się głosem
             return "nic"
-        slowo = "Tak" if zgoda else "Nie"
+        slowo = wg(pl=("Nie", "Tak"), en=("No", "Yes"), es=("No", "Sí"))[zgoda]
         na_co = self.odpowiada_sowie(slowo)
         if not na_co or not self.teksty.empty():
             return "nic"
@@ -1748,7 +1918,7 @@ class Sowa2:
             return "za wcześnie"
         polecenie = next((d[2] for d in reversed(do_sowy) if d[1] == "uzytkownik"), "")
         if zgoda and kamera.NIGDY.search(f"{polecenie} {na_co}"):
-            uwaga = "Kciuk tu nie wystarczy. Powiedz tak albo nie."   # poza dialogiem: „tak” głosem ma dalej odpowiadać na tamto pytanie
+            uwaga = t("Kciuk tu nie wystarczy. Powiedz tak albo nie.")   # poza dialogiem: „tak” głosem ma dalej odpowiadać na tamto pytanie
             self.zajete_do = time.time() + czas_czytania(uwaga)
             self.pokaz("odpowiedz", tekst=sierotki(uwaga))
             return "tylko głosem"
@@ -1801,7 +1971,7 @@ class Sowa2:
         """Pytanie na wyspie, pod zamkiem. O kciuku mówi tylko wtedy, gdy Sowa patrzy i gdy naprawdę wystarczy."""
         self.kciuk_tu = kciuk and self.kamera.patrzy
         self.pytanie_od = time.time()
-        self.o_pytaniu = {"tekst": sierotki(tresc), **dane, **({"uwaga": "Możesz pokazać kciuk."} if self.kciuk_tu else {})}
+        self.o_pytaniu = {"tekst": sierotki(tresc), **dane, **({"uwaga": t("Możesz pokazać kciuk.")} if self.kciuk_tu else {})}
         self.pokaz("pyta", **self.o_pytaniu)
 
     def funkcje(self, z: Zadanie, pulpit) -> list:
@@ -2035,8 +2205,8 @@ class Sowa2:
             return okna_mod.uloz(plan)
         finally:
             if przedtem:
-                self.dziupla.cofnij("Okna stoją inaczej" if len(plan) > 1 else f"Okno {plan[0][0]} stoi inaczej",
-                                    lambda: okna_mod.przywroc(przedtem), potem="Stoi jak przedtem.",
+                self.dziupla.cofnij(t("Okna stoją inaczej") if len(plan) > 1 else t("Okno {co} stoi inaczej", co=plan[0][0]),
+                                    lambda: okna_mod.przywroc(przedtem), potem=t("Stoi jak przedtem."),
                                     opis=f"cofnął ustawienie okien ({', '.join(p[0] for p in plan)}): stoją jak przedtem")
 
     def pracuj_lokalnie(self, z):
@@ -2051,7 +2221,7 @@ class Sowa2:
             return odcisk(self.oko.klatka(monitory.z_przodu()))
 
         try:
-            self.pokaz_akcje(z, plan["opis"] or "Zmieniam odtwarzanie")
+            self.pokaz_akcje(z, plan["opis"] or t("Zmieniam odtwarzanie"))
             with hamulec.pilnuj(sprawdz):
                 if self.arg.na_sucho:
                     udane = True
@@ -2405,7 +2575,7 @@ class Sowa2:
                 pt = pulpit._pt(dane["coordinate"])
                 cel = cel or self.cel_w_punkcie(*pt)
                 if not konsola:   # w terminalu pytanie jest o polecenie, a nie o przycisk, który je wkleja
-                    pytanie = f"Kliknąć {cytat(cel)}?" if cel else "Kliknąć tutaj?"
+                    pytanie = t("Kliknąć {co}?", co=cytat(cel)) if cel else t("Kliknąć tutaj?")
             # Miejsce wskazuje oko. Prawdziwy kursor stałby tam, dopóki nie padnie odpowiedź, więc najeżdżamy tylko własną myszką.
             if pt is not None and not self.arg.na_sucho and (rece.swoja is None or rece.swoja.bez_kursora(*pt)):
                 pulpit.ustap(pt)
@@ -2430,7 +2600,7 @@ class Sowa2:
             return nazwy.norm(ZEGAR.sub("", jest)) == nazwy.norm(ZEGAR.sub("", mialo))
         bylo = trafi_w()
         if cel and not konsola and isinstance(bylo, str) and (teraz := grozniejszy(cel, bylo, slowa)) != cel:   # Sowa ustępowała kursora, a ekran szedł dalej
-            pytanie = f"Kliknąć {cytat(teraz)}?"
+            pytanie = t("Kliknąć {co}?", co=cytat(teraz))
         spoznione, z.zgoda_na = z.zgoda_na, None
         if spoznione is not None and to_samo_pytanie(spoznione, (pytanie, pt)):
             z.zapisz(f"  ? {pytanie} (zgoda padła przed chwilą, już po czasie)")
@@ -2444,7 +2614,7 @@ class Sowa2:
         dane_pytania = {"x": self.w_bok(pt), "punkt": pt}
         wysyla = ryzyko.WYSYLANIE.search(f"{slowa} {cel}") is not None and (bool(klawisze & {"return", "enter"}) or nazwa in KLIKI) or nazwa == "sesja"
         if wysyla and not konsola and (tresc := z.wpisane if not tekst or tekst in z.wpisane else tekst).strip():   # treść widać w całości, zanim pójdzie w świat, a pytanie przy niej jest krótkie
-            dane_pytania |= {"dymek": dziupla_mod.cytat_wyslania(tresc), "krotko": pytanie if cel or nazwa == "sesja" else "Wysłać to?"}
+            dane_pytania |= {"dymek": dziupla_mod.cytat_wyslania(tresc), "krotko": pytanie if cel or nazwa == "sesja" else t("Wysłać to?")}
         with self.zamek:  # jak w pokaz_akcje: przerwane zadanie nie zostawi pytania na wyspie
             if z.stop.is_set():
                 return False
@@ -2510,11 +2680,17 @@ class Sowa2:
             return o_adres(strona)
         if nazwa == "key":
             gdzie = self.program_z_przodu() if any(zestaw <= klawisze for zestaw in ryzyko.SKROTY) else ""   # ⌘Q w Notatkach i ⌘Q w Blenderze to dwie różne sprawy
-            return f"Nacisnąć {klawisze_na_znaki('+'.join(rece.nazwy_klawiszy(dane.get('text', ''))))}{f' w programie {gdzie}' if gdzie else ''}?"
+            co = klawisze_na_znaki("+".join(rece.nazwy_klawiszy(dane.get("text", ""))))
+            return t("Nacisnąć {klawisze} w programie {gdzie}?", klawisze=co, gdzie=gdzie) if gdzie else t("Nacisnąć {klawisze}?", klawisze=co)
         if nazwa == "type":
-            return f"Wpisać {cytat(tekst)}{' i nacisnąć ' + klawisze_na_znaki('Return') if klawisze else ''}?"
-        przy = getattr(kontekst, "przy", "")
-        return getattr(kontekst, "pytanie", "") or (f"{'Wybrać' if nazwa == 'menu' else 'Kliknąć'} {cytat(cel)}{f' przy {cytat(przy)}' if przy else ''}?" if cel else "Mam to zrobić?")
+            return t("Wpisać {co} i nacisnąć {klawisze}?", co=cytat(tekst), klawisze=klawisze_na_znaki("Return")) if klawisze else t("Wpisać {co}?", co=cytat(tekst))
+        if gotowe := getattr(kontekst, "pytanie", ""):
+            return gotowe
+        if not cel:
+            return t("Mam to zrobić?")
+        if przy := getattr(kontekst, "przy", ""):
+            return t("Wybrać {co} przy {przy}?", co=cytat(cel), przy=cytat(przy)) if nazwa == "menu" else t("Kliknąć {co} przy {przy}?", co=cytat(cel), przy=cytat(przy))
+        return t("Wybrać {co}?", co=cytat(cel)) if nazwa == "menu" else t("Kliknąć {co}?", co=cytat(cel))
 
     # ---- tryb auto (auto.py) ----
     def auto_wolno(self, z: Zadanie, pulpit: Pulpit, kontekst, nazwa: str, dane: dict, klawisze: set, cel: str, tekst: str, strona: str, oznaczony: bool) -> bool:
@@ -3060,7 +3236,7 @@ class Sowa2:
         if wpis:
             self.pokaz("slyszy", tekst=sierotki(wpis[2]), **({"zostaw": True} if przyjete and proba.wycelowane else {}))
         else:
-            self.pokaz("dziala", tekst=sierotki(f"Zaplanowane na {pora.kiedy_miala(self.pory.teraz())}: {pora.krotko()}"))
+            self.pokaz("dziala", tekst=sierotki(t("Zaplanowane na {kiedy}: {co}", kiedy=pora.kiedy_miala(self.pory.teraz()), co=pora.krotko())))
         self.widgety.zaslaniaja()
         if plan:
             if plan["akcja"] != "media":   # pauza i głośność nie wyciągają niczego na wierzch, więc nie przerywają pracy na ekranie Sowy
@@ -3110,7 +3286,7 @@ class Sowa2:
         if z.plan:
             self.pokaz_plan(z)
         elif self.adaptuje and not self.przez_api and wysilek.wyzszy(self.mozg.wysilek, wysilek.TRUDNY) == self.mozg.wysilek and not znany:
-            self.pokaz("dziala", tekst="Zastanawiam się", mysli=True)  # trudne polecenie potrwa: cisza wyglądałaby na zawieszenie
+            self.pokaz("dziala", tekst=t("Zastanawiam się"), mysli=True)  # trudne polecenie potrwa: cisza wyglądałaby na zawieszenie
         if z.pisanie.linie:   # model zaczął przed końcem zdania i widget już jest napisany
             threading.Thread(target=self.widgety.linia, args=(z,), daemon=True).start()
         self.ocen_wysylanie(z)
@@ -3184,7 +3360,7 @@ class Sowa2:
     def posluchaj(self, z: Zadanie, pytanie: str, sekundy: int = 0, plik: str = "") -> str:
         """Pytanie o dźwięk idzie do Astry razem z nagraniem. Mikrofonu to nie dotyczy: nagrywa się tylko to, co gra na Macu.
         Nagranie trafia do OpenAI, więc działa to tylko u tego, kto sam to włączył (linie.SLUCH). Własne nagranie znika zaraz po odpowiedzi."""
-        self.pokaz("dziala", tekst=sierotki("Słucham nagrania" if plik else f"Słucham {sekundy} s"))
+        self.pokaz("dziala", tekst=sierotki(t("Słucham nagrania") if plik else t("Słucham {ile} s", ile=sekundy)))
         nagrane, odp, dosc, z.dlugie = None, None, Ustapi(z), True
         try:
             if not plik:
@@ -3305,7 +3481,7 @@ class Sowa2:
         if p is not None:
             self.porzuc(p)                   # patrzyło na ekran sprzed otwarcia
         print(f"  (w trakcie mówienia: otwieram {nazwa})")
-        self.pokaz_w_trakcie(f"Otwieram {nazwa}")
+        self.pokaz_w_trakcie(t("Otwieram {co}", co=nazwa))
         if not self.arg.na_sucho:
             self.moj_ekran.oddaj()
             try:
@@ -3448,7 +3624,7 @@ class Sowa2:
                 self.pokaz("rysuj", **gotowe)
                 threading.Thread(target=self.pilnuj_rysunku, args=(self.rysunek, ramki, gotowe["trwa"]), daemon=True).start()
             z.zapisz(f"    rysuję: {', '.join(map(pisak.opis, znaki))}")
-            z.akcje.append("Zaznaczam na ekranie")
+            z.akcje.append(t("Zaznaczam na ekranie"))
             return "Narysowane."
 
         return rysuj
@@ -3570,7 +3746,7 @@ class Sowa2:
         pracuja, czeka = self.agenci.pracujacy(), self.czekanie.w_uchu() + self.dyzury.w_uchu()
         self.pokaz("agenci", numery=[a.numer for a in pracuja] + [c["numer"] for c in czeka], **({} if mrugnal is None else {"mrugnal": mrugnal}),
                    opisy=[{"numer": a.numer, "nazwa": a.nazwa, "etapow": len(a.etapy), "etap": a.etap,
-                           "krok": "Pyta o zgodę" if a.stan == "pyta" else a.kroki[-1] if a.kroki else a.etapy[a.etap] if a.etapy else "Zaczyna"} for a in pracuja] + czeka)
+                           "krok": t("Pyta o zgodę") if a.stan == "pyta" else a.kroki[-1] if a.kroki else a.etapy[a.etap] if a.etapy else t("Zaczyna")} for a in pracuja] + czeka)
 
     def narzedzia_agentow(self, z: Zadanie) -> list:
         def stan_agentow() -> str:
@@ -3585,6 +3761,9 @@ class Sowa2:
             return agent
 
         @beta_tool
+        @linie.w_opisie(("pełna treść po polsku", "pełna treść po angielsku", "pełna treść po hiszpańsku"),
+                         ("„Ceny lotów”", "“Flight prices”", "«Precios de vuelos»"),
+                         ("„jak skończysz, zrób z tego notatkę”", "“when you’re done, turn it into a note”", "«cuando termines, haz una nota con eso»"))
         def zlec_agentowi(zadanie: str, nazwa: str, rodzaj: Literal["szukanie", "research", "praca", "aplikacje"], foldery: list[str] | None = None, po: int = 0) -> str:
             """Zleca zadanie agentowi w tle i od razu wraca. Wynik pokaże się użytkownikowi sam. Programów użytkownika (notatki, poczta, kalendarz,
             komunikatory) dotyka tylko rodzaj aplikacje: reszta ma terminal w piaskownicy, w której osascript nie działa.
@@ -3614,7 +3793,7 @@ class Sowa2:
             if z.pora:   # polecenie o ustalonej porze: następnym razem ma być z czym porównać
                 self.z_planu[agent.numer] = z.pora.numer
             z.zapisz(f"    agent {agent.numer} „{nazwa}” ({rodzaj}): {zadanie}")
-            z.akcje.append(f"Zlecam agentowi „{nazwa}”")
+            z.akcje.append(t("Zlecam agentowi {co}", co=cytat(nazwa, 80)))
             self.pokaz_agentow()
             return f"Agent {agent.numer} pracuje."
 
@@ -3674,11 +3853,11 @@ class Sowa2:
             cel = (folder / plik).resolve() if folder else None
             if cel is None or not cel.is_relative_to(folder) or not cel.exists():
                 raise ToolError(f"Nie ma takiego pliku. Pliki agenta: {', '.join(agent.pliki) or 'żadne'}.")
-            self.pokaz_akcje(z, f"Otwieram {cytat(plik or agent.nazwa)}")
+            self.pokaz_akcje(z, t("Otwieram {co}", co=cytat(plik or agent.nazwa)))
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
             self.zanotuj(z, "otworz_wynik")
-            z.akcje.append(f"Otwieram wynik agenta „{agent.nazwa}”")
+            z.akcje.append(t("Otwieram wynik agenta {co}", co=cytat(agent.nazwa, 80)))
             z.udane += 1
             if self.arg.na_sucho:
                 return "[na sucho: nic się nie otworzyło]"
@@ -3751,7 +3930,7 @@ class Sowa2:
         """Zadanie zlecone przed wyłączeniem nie może przepaść po cichu, także to zaplanowane na ustaloną porę."""
         przerwani, self.agenci.przerwani = self.agenci.przerwani, []
         for agent in przerwani:
-            self.od_agenta(agent, {"t": "blad", "tekst": f"{agenci_mod.PRZERWANE} Powiedz „dokończ”, a do tego wrócę.", "pliki": agent.pliki})
+            self.od_agenta(agent, {"t": "blad", "tekst": f"{agenci_mod.PRZERWANE} {t('Powiedz „dokończ”, a do tego wrócę.')}", "pliki": agent.pliki})
 
     def zanies(self, agent, wiesc):
         pilne = agent == "dyzur" or agent == "pora" and not wiesc.zrob or not isinstance(agent, str | None) and wiesc["t"] == "pyta"
@@ -3769,7 +3948,7 @@ class Sowa2:
             r = None if self.arg.na_sucho else self.pory.odwolaj(dane["numer"])
             if r is None:
                 raise ToolError(f"Nie ma rzeczy {dane['numer']}. Zaplanowane:\n{self.pory.opis() or 'nic'}")
-            z.akcje.append(f"Odwołuję: {r.co}")
+            z.akcje.append(t("Odwołuję: {co}", co=r.co))
             self.dziupla.odwolane(r)
             return r
         try:
@@ -3779,7 +3958,7 @@ class Sowa2:
         except OSError as b:
             raise ToolError(f"Nie udało się tego zapisać na dysku ({b.strerror}), więc nie przypomnę. Powiedz to użytkownikowi.") from None
         z.zapisz(f"    na później, numer {r.numer}: {r.pora.slowami(self.pory.teraz())}, {r.co}")
-        z.akcje.append(f"Zapisuję na później: {r.nazwa or r.co}")
+        z.akcje.append(t("Zapisuję na później: {co}", co=r.nazwa or r.co))
         self.dziupla.zapisane(r)
         return r
 
@@ -3980,7 +4159,7 @@ class Sowa2:
             z.czeka.append(c)
         z.sprawdza = z.doczekane = None
         z.zapisz(f"    czekam, aż {dane['co']} (najdłużej {czekanie.ile_czasu(ile)})")
-        z.akcje.append(f"Czekam, aż {dane['co']}")
+        z.akcje.append(t("Czekam, aż {co}", co=dane["co"]))
         if c is not None:
             c.akcji = len(z.akcje)
 
@@ -3994,7 +4173,7 @@ class Sowa2:
                 self.przypis(f"[Program: użytkownik zatrzymał czekanie, {' ani '.join(f'aż {c.na_co}' for c in zdjete)}. Reszty tamtego polecenia nie rób.]")
         if zdjete:
             self.czekanie.po_zmianie()
-            self.odpowiedz("Już nie czekam.")
+            self.odpowiedz(t("Już nie czekam."))
         return bool(zdjete)
 
     def rezygnuje(self, c: "czekanie.Cel", zdanie: str):
@@ -4079,7 +4258,7 @@ class Sowa2:
         if z.plan:
             self.pokaz_plan(z)
         else:
-            self.pokaz("dziala", tekst="Robię dalej")
+            self.pokaz("dziala", tekst=t("Robię dalej"))
 
     def w_innym(self, c: "czekanie.Cel") -> int:
         """Program, w którym użytkownik teraz pracuje. 0, gdy to ten, w którym się doczekała."""
@@ -4149,11 +4328,11 @@ class Sowa2:
             self.czekanie.po_zmianie()
             return False
         if not przerwane and not blad and c.ostatnie:   # minął czas, a o dłuższy nie poprosiła
-            self.rezygnuje(c, f"Nie doczekałam się, aż {c.na_co}.")
+            self.rezygnuje(c, t("Nie doczekałam się, aż {co}.", co=c.na_co))
         elif not przerwane and not blad:
             self.czekanie.jeszcze_nie(c, self.czekanie.migawka(self.widok_modelu, self.tytul_modelu), self.odciski_modelu())
         elif blad and not przerwane and not self.czekanie.nie_wyszlo(c):
-            self.rezygnuje(c, f"Straciłam połączenie i już nie czekam, aż {c.na_co}.")
+            self.rezygnuje(c, t("Straciłam połączenie i już nie czekam, aż {co}.", co=c.na_co))
         print(f"  (czekam, aż {c.na_co}: {'przerwane' if przerwane else 'nie udało się spojrzeć' if blad else 'jeszcze nie'}; {time.time() - t0:.2f} s)")
         shutil.rmtree(z.katalog, ignore_errors=True)   # zrzuty z samego patrzenia nie zostają na dysku
         return True
@@ -4180,7 +4359,7 @@ class Sowa2:
             return   # model dostał ten wynik razem z ostatnim zdaniem i użytkownik widział go już w jego odpowiedzi
         if agent.stan == "zatrzymany":
             return   # kazał mu przestać, więc nie chce słuchać, co zdążył
-        wynik = str(zd.get("skrot") or zd.get("tekst") or "nie wiadomo, co z tego wyszło.").strip()
+        wynik = str(zd.get("skrot") or zd.get("tekst") or t("nie wiadomo, co z tego wyszło.")).strip()
         self.odpowiedz(f"Dłużej: {agent.nazwa}\n{wynik}" if len(wynik) > WYNIK_DLUGI else f"{agent.nazwa}: {wynik}")   # raport czeka, aż ktoś go przeczyta
         zdanie = f"{agent.nazwa}: {bez_znakow(wynik)}"
         self.na_glos.wiadomosc(zdanie)
@@ -4298,7 +4477,7 @@ class Sowa2:
         for a in klikajacy:
             self.agenci.zatrzymaj(a)
         if klikajacy:
-            self.odpowiedz("Zatrzymałam pracę w tle.")
+            self.odpowiedz(t("Zatrzymałam pracę w tle."))
         return bool(klikajacy)
 
     def odpowiedz_agentowi(self, tekst: str) -> str | None:
@@ -4347,6 +4526,7 @@ class Sowa2:
 
     def narzedzie_otwierania(self, z: Zadanie):
         @beta_tool
+        @linie.w_opisie(("po polsku albo po angielsku, np. „Zdjęcia”, „Safari”, „Ustawienia systemowe”", "po angielsku, np. “Photos”, “Safari”, “System Settings”", "po hiszpańsku albo po angielsku, np. «Fotos», «Safari», «Ajustes del Sistema»"))
         def otworz_aplikacje(nazwa: str) -> str:
             """Otwiera aplikację na Macu i wyciąga ją na wierzch (jak `open -a`). Działa też na pełnym ekranie,
             gdy Docka nie widać. Przyjmuje nazwę po polsku albo po angielsku, np. „Zdjęcia”, „Safari”, „Ustawienia systemowe”.
@@ -4361,11 +4541,11 @@ class Sowa2:
                 return self.otworz_strone(z, adres)
             if not znaleziona:
                 raise ToolError(f"Nie znalazłam aplikacji „{nazwa}” wśród zainstalowanych.")
-            self.pokaz_akcje(z, f"Otwieram {znaleziona[0]}")
+            self.pokaz_akcje(z, t("Otwieram {co}", co=znaleziona[0]))
             if z.stop.is_set():  # tuż przed otwarciem: pierwsze szukanie aplikacji trwa chwilę, „stop” mógł przyjść w trakcie
                 raise Przerwane("Zadanie przerwane.")
             self.zanotuj(z, "otworz_aplikacje")
-            z.akcje.append(f"Otwieram {znaleziona[0]}")
+            z.akcje.append(t("Otwieram {co}", co=znaleziona[0]))
             if self.arg.na_sucho:
                 z.udane += 1
                 return f"[na sucho: {znaleziona[0]} nie została otwarta]"
@@ -4402,16 +4582,16 @@ class Sowa2:
                      f"{znaleziona[0]} nie jest teraz uruchomiony, więc nie ma czego zamykać." if not programy else ""):
             z.zaczete += 1
             raise ToolError(powod)
-        kontekst = SimpleNamespace(member="zamknij_aplikacje", input=SimpleNamespace(), program=znaleziona[0], skrot="cmd+q", ryzyko="zamyka", oznaczony=pytaj, pytanie=f"Zamknąć {znaleziona[0]}?")
+        kontekst = SimpleNamespace(member="zamknij_aplikacje", input=SimpleNamespace(), program=znaleziona[0], skrot="cmd+q", ryzyko="zamyka", oznaczony=pytaj, pytanie=t("Zamknąć {co}?", co=znaleziona[0]))
         if not self.zgoda_dla_sdk(z, None, kontekst):
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
             raise ToolError("Użytkownik nie pozwolił zamknąć tego programu. Nie obchodź tego inną drogą.")
-        self.pokaz_akcje(z, f"Zamykam {znaleziona[0]}")
+        self.pokaz_akcje(z, t("Zamykam {co}", co=znaleziona[0]))
         if z.stop.is_set():
             raise Przerwane("Zadanie przerwane.")
         self.zanotuj(z, "zamknij_aplikacje")
-        z.akcje.append(f"Zamykam {znaleziona[0]}")
+        z.akcje.append(t("Zamykam {co}", co=znaleziona[0]))
         if self.arg.na_sucho:
             z.udane += 1
             return f"[na sucho: {znaleziona[0]} działa dalej]"
@@ -4457,11 +4637,11 @@ class Sowa2:
             raise ToolError("Użytkownik nie pozwolił otworzyć tej strony. Nie obchodź tego inną drogą.")
         if grozi:   # zgoda na jeden adres w serwisie wystarcza na następne: przy szukaniu domeny otwierała ich pięć pod rząd
             self.siec.znajome.add(serwis)
-        self.pokaz_akcje(z, f"Otwieram {serwis}")
+        self.pokaz_akcje(z, t("Otwieram {co}", co=serwis))
         if z.stop.is_set():
             raise Przerwane("Zadanie przerwane.")
         self.zanotuj(z, "otworz_strone")
-        z.akcje.append(f"Otwieram {skroty.czytelny(adres)[:200]}")
+        z.akcje.append(t("Otwieram {co}", co=skroty.czytelny(adres)[:200]))
         if self.arg.na_sucho:
             z.udane += 1
             return f"[na sucho: {serwis} się nie otworzyło]"
@@ -4502,6 +4682,7 @@ class Sowa2:
         Uklad = Literal[okna_mod.UKLADY]
 
         @beta_tool
+        @linie.w_opisie(("„Powiększ okno”", "“Maximize the window”", "«Maximiza la ventana»"))
         def uloz_okna(aplikacja: str, uklad: Uklad, druga_aplikacja: str = "", drugi_uklad: Uklad | None = None, ekran: int = 0, drugi_ekran: int = 0) -> str:
             """Ustawia okno dowolnej aplikacji, a gdy trzeba, od razu dwóch, i sprawdza, czy naprawdę tam stoją.
             Aplikację, która nie działa, najpierw otwiera. „Powiększ okno” to wypelnij; pelny_ekran to osobny tryb bez paska menu.
@@ -4526,12 +4707,12 @@ class Sowa2:
                 if not znaleziona:
                     raise ToolError(f"Nie znalazłam aplikacji „{nazwa}” wśród zainstalowanych.")
                 plan.append((*znaleziona, jaki, dokad))
-            opis = "Ustawiam " + " i ".join(p[0] for p in plan)
+            opis = t("Ustawiam {co} i {drugie}", co=plan[0][0], drugie=plan[1][0]) if len(plan) > 1 else t("Ustawiam {co}", co=plan[0][0])
             self.pokaz_akcje(z, opis)
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
             self.zanotuj(z, "uloz_okna")
-            z.akcje.append(opis + " (" + ", ".join(p[2] for p in plan) + ")")
+            z.akcje.append(opis + (" (" + ", ".join(p[2] for p in plan) + ")" if jezyk.J == "pl" else ""))   # nazwy układów są polskie, a akcje czyta też człowiek
             if self.arg.na_sucho:
                 z.udane += 1
                 return "[na sucho: okna się nie ruszyły]"
@@ -4549,6 +4730,7 @@ class Sowa2:
 
     def narzedzie_mikrofonu(self, z: Zadanie):
         @beta_tool
+        @linie.w_opisie(("„wycisz sobie mikrofon”, „nie słuchaj teraz”, „idź spać”", "“mute yourself”, “stop listening”, “go to sleep”", "«silénciate», «no escuches ahora», «vete a dormir»"))
         def wycisz_mikrofon() -> str:
             """Wycisza Twój własny mikrofon: przestajesz słuchać, aż użytkownik kliknie notch albo włączy Cię z ikony na pasku menu. Gdy chce, żebyś to Ty przestała słuchać
             („wycisz sobie mikrofon”, „nie słuchaj teraz”, „idź spać”). Twojego przycisku w notchu nie ma na zrzutach ani na liście, więc go nie szukaj.
@@ -4557,18 +4739,21 @@ class Sowa2:
             """
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
-            z.akcje.append("Wyciszam swój mikrofon")
+            z.akcje.append(t("Wyciszam swój mikrofon"))
             if self.arg.na_sucho:
                 return "[na sucho: mikrofon słucha dalej]"
             self.wycisz(True)
             if self.kamera.patrzy:
                 return "Mikrofon wyciszony. Włącza go kliknięcie w notch. Machnięcie do kamery budzi Cię na chwilę, na jedno polecenie."
-            return "Mikrofon wyciszony. Włącza go kliknięcie w notch albo „Włącz mikrofon” z ikony na pasku menu."
+            return "Mikrofon wyciszony. Włącza go kliknięcie w notch albo " + wg(pl="„Włącz mikrofon”", en="“Unmute microphone”", es="«Activar micrófono»") + " z ikony na pasku menu."
 
         return wycisz_mikrofon
 
     def narzedzie_kamery(self, z: Zadanie):
         @beta_tool
+        @linie.w_opisie(("„patrz na mnie”", "“look at me”", "«mírame»"),
+                         ("„włącz gesty”, „włącz swoją kamerę”", "“turn on gestures”, “turn on your camera”", "«activa los gestos», «enciende tu cámara»"),
+                         ("„nie patrz”, „wyłącz gesty”", "“stop looking”, “turn off gestures”", "«no mires», «desactiva los gestos»"))
         def patrz_przez_kamere(wlacz: bool) -> str:
             """Włącza albo wyłącza Twoją kamerę do gestów. Gdy użytkownik chce sterować Tobą ręką albo żebyś na niego patrzyła („patrz na mnie”,
             „włącz gesty”, „włącz swoją kamerę”), i gdy ma tego dość („nie patrz”, „wyłącz gesty”). Rozpoznajesz tylko gesty, obrazu nie widzisz, więc
@@ -4576,7 +4761,7 @@ class Sowa2:
             """
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
-            z.akcje.append("Włączam kamerę do gestów" if wlacz else "Wyłączam kamerę do gestów")
+            z.akcje.append(t("Włączam kamerę do gestów") if wlacz else t("Wyłączam kamerę do gestów"))
             if self.arg.na_sucho:
                 return "[na sucho: kamera bez zmian]"
             self.patrz(wlacz)
@@ -4593,6 +4778,8 @@ class Sowa2:
 
     def narzedzie_rozmowy(self, z: Zadanie):
         @beta_tool
+        @linie.w_opisie(("„porozmawiajmy”, „włącz rozmowę”, „mów do mnie”", "“let’s talk”, “turn on voice chat”, “talk to me”", "«hablemos», «activa la conversación», «háblame»"),
+                         ("„koniec rozmowy”, „nie mów już”", "“end the conversation”, “stop talking”", "«fin de la conversación», «ya no hables»"))
         def rozmawiaj_na_glos(wlacz: bool) -> str:
             """Włącza albo wyłącza rozmowę na głos: mówisz wtedy głosem i odpowiadasz od razu. Gdy użytkownik chce z Tobą porozmawiać albo słyszeć Twój głos
             („porozmawiajmy”, „włącz rozmowę”, „mów do mnie”), i gdy ma dość („koniec rozmowy”, „nie mów już”). Połączenia i rozmowy wideo z ludźmi
@@ -4600,7 +4787,7 @@ class Sowa2:
             """
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
-            z.akcje.append("Włączam rozmowę na głos" if wlacz else "Kończę rozmowę na głos")
+            z.akcje.append(t("Włączam rozmowę na głos") if wlacz else t("Kończę rozmowę na głos"))
             if self.arg.na_sucho:
                 return "[na sucho: rozmowa bez zmian]"
             bieg = self.rozmawiaj(wlacz)
@@ -4608,20 +4795,22 @@ class Sowa2:
                 return "Rozmowa skończona. Dalej słuchasz tak jak zwykle."
             bieg.gotowa.wait(12)
             if bieg.wynik == "rozmawia":
-                return "Rozmowa trwa, głos powiedział już „Słucham”. Odpowiedz jednym słowem: Rozmawiajmy."
+                return ("Rozmowa trwa, głos powiedział już " + wg(pl="„Słucham”. Odpowiedz jednym słowem: Rozmawiajmy.", en="“I’m listening”. Odpowiedz krótko: Let’s talk.",
+                                                                  es="«Te escucho». Odpowiedz jednym słowem: Hablemos."))
             return f"Rozmowa się nie zaczęła. Powiedz to użytkownikowi: {bieg.wynik or 'łączenie trwa za długo'}"
 
         return rozmawiaj_na_glos
 
     def narzedzie_wiesci(self, z: Zadanie):
         @beta_tool
+        @linie.w_opisie(("„nie mów mi o sesjach”", "“don’t tell me about the sessions”", "«no me hables de las sesiones»"))
         def wiesci_z_sesji(wlacz: bool) -> str:
             """Włącza albo wyłącza Twoje wieści z aplikacji Claude: że któraś sesja skończyła albo o coś pyta. Pokazujesz je sama, zwykle są włączone.
             Gdy użytkownik ma ich dość („nie mów mi o sesjach”) albo chce je z powrotem. Powiadomienia macOS to co innego.
             """
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
-            z.akcje.append("Włączam wieści z sesji Claude'a" if wlacz else "Wyłączam wieści z sesji Claude'a")
+            z.akcje.append(t("Włączam wieści z sesji Claude'a") if wlacz else t("Wyłączam wieści z sesji Claude'a"))
             if self.arg.na_sucho:
                 return "[na sucho: bez zmian]"
             self.sesje.wlacz(wlacz)
@@ -4631,15 +4820,18 @@ class Sowa2:
 
     def narzedzie_auto(self, z: Zadanie):
         @beta_tool
+        @linie.w_opisie(("„włącz tryb auto”, „rób wszystko bez pytania”, „przestań pytać o zgodę”", "“turn on auto mode”, “do everything without asking”, “stop asking for permission”", "«activa el modo automático», «haz todo sin preguntar», «deja de pedir permiso»"),
+                         ("„pytaj normalnie”", "“ask me like before”", "«pregunta como antes»"))
         def tryb_auto(co: Literal["włącz", "wyłącz"]) -> str:
             """Tryb auto: pracujesz bez pytania o zgodę, a program pyta tylko o najważniejsze (pieniądze, kasowanie na dobre, wysłanie albo pokazanie czegoś, czego użytkownik nie kazał).
             Włącza go tylko użytkownik („włącz tryb auto”, „rób wszystko bez pytania”, „przestań pytać o zgodę”), a zostaje włączony, dopóki go nie wyłączy („pytaj normalnie”).
             Gdy narzeka tylko na jedno pytanie, nie włączaj: powiedz krótko, że może włączyć tryb auto."""
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
-            if co == "włącz" and (z.pora or z.z_przycisku() or not auto.prosi_o_auto([t for t in (z.polecenie, *z.dopowiedziane) if not self.nie_jego(t)], z.z_sieci)):   # do tego nie może namówić strona ani wiadomość na ekranie
-                raise ToolError("Użytkownik nie poprosił o to wprost, a tryb auto włącza tylko on. Możesz mu powiedzieć, że wystarczy „włącz tryb auto”.")
-            z.akcje.append("Włączam tryb auto" if co == "włącz" else "Wyłączam tryb auto")
+            jego = [zdanie for zdanie in (z.polecenie, *z.dopowiedziane) if not self.nie_jego(zdanie)]
+            if co == "włącz" and (z.pora or z.z_przycisku() or not auto.prosi_o_auto(jego, z.z_sieci) or odmawia_auto(jego)):   # do tego nie może namówić strona ani wiadomość na ekranie
+                raise ToolError("Użytkownik nie poprosił o to wprost, a tryb auto włącza tylko on. Możesz mu powiedzieć, że wystarczy " + wg(pl="„włącz tryb auto”", en="“turn on auto mode”", es="«activa el modo automático»") + ".")
+            z.akcje.append(t("Włączam tryb auto") if co == "włącz" else t("Wyłączam tryb auto"))
             if self.arg.na_sucho:
                 return "[na sucho: bez zmian]"
             self.dziupla.ustaw("auto", co == "włącz")
@@ -4647,12 +4839,13 @@ class Sowa2:
             z.udane += 1
             self.auto_wie = co == "włącz"
             if co == "włącz":
-                self.dziupla.cofnij("Tryb auto włączony", lambda: (self.dziupla.ustaw("auto", False), self.dziupla.pokaz_ustawienia()), opis="wyłączył z powrotem tryb auto")
+                self.dziupla.cofnij(t("Tryb auto włączony"), lambda: (self.dziupla.ustaw("auto", False), self.dziupla.pokaz_ustawienia()), opis="wyłączył z powrotem tryb auto")
             return AUTO_WLACZONY if co == "włącz" else AUTO_WYLACZONY
         return tryb_auto
 
     def narzedzie_widzenia(self, z: Zadanie):
         @beta_tool
+        @linie.w_opisie(("„patrz cały czas na ekran”, „przestań patrzeć”, „zapomnij, co widziałaś”, „nie patrz na Notatki”", "“keep watching my screen”, “stop watching”, “forget what you saw”, “don’t look at Notes”", "«mira mi pantalla todo el tiempo», «deja de mirar», «olvida lo que has visto», «no mires Notas»"))
         def patrz_na_ekran(co: Literal["włącz", "wyłącz", "zapomnij", "pomijaj", "nie pomijaj"], program: str = "") -> str:
             """Stałe widzenie ekranu: gdy jest włączone, notujesz w pamięci, co się na nim zmienia, także gdy nikt o nic nie pyta. Zwykle jest wyłączone i włącza je tylko użytkownik
             („patrz cały czas na ekran”, „przestań patrzeć”, „zapomnij, co widziałaś”, „nie patrz na Notatki”). Nie dotyczy zrzutów do poleceń ani kamery.
@@ -4665,9 +4858,9 @@ class Sowa2:
                 raise Przerwane("Zadanie przerwane.")
             if "pomijaj" in co and not program.strip():
                 raise ToolError("Podaj program albo stronę.")
-            if co in ("włącz", "nie pomijaj") and not PROSI_O_WIDZENIE.search(z.slowa()):   # do tego nie może namówić strona ani wiadomość na ekranie
+            if co in ("włącz", "nie pomijaj") and not prosi_o_widzenie("\n".join((z.polecenie, *z.dopowiedziane)), pomijane=co == "nie pomijaj"):   # do tego nie może namówić strona ani wiadomość na ekranie
                 raise ToolError("Użytkownik o to nie poprosił, a patrzeć na ekran bez przerwy każe Ci tylko on. Jeśli to ma sens, zapytaj go.")
-            z.akcje.append({"włącz": "Włączam stałe widzenie ekranu", "wyłącz": "Wyłączam stałe widzenie ekranu", "zapomnij": "Zapominam, co widziałam na ekranie"}.get(co, f"Zmieniam, na co patrzę: {program}"))
+            z.akcje.append({"włącz": t("Włączam stałe widzenie ekranu"), "wyłącz": t("Wyłączam stałe widzenie ekranu"), "zapomnij": t("Zapominam, co widziałam na ekranie")}.get(co) or t("Zmieniam, na co patrzę: {co}", co=program))
             if self.arg.na_sucho:
                 return "[na sucho: bez zmian]"
             if co in ("włącz", "wyłącz"):
@@ -4687,6 +4880,7 @@ class Sowa2:
 
     def narzedzie_konca(self, z: Zadanie, pulpit: Pulpit):
         @beta_tool
+        @linie.w_opisie(("po polsku w formie żeńskiej, np. „Otworzyłam nową kartę.”", "po angielsku, np. “I opened a new tab.”", "po hiszpańsku, np. «He abierto una pestaña nueva.»"))
         def zakoncz(odpowiedz: str) -> str:
             """Odpowiedź dla użytkownika. Wywołuj zaraz po akcji, która domyka całe polecenie, w tej samej turze. Pokaże się, gdy efekt
             jest sprawdzony: na miejscu przez program albo przez Ciebie na zrzucie. Gdy coś pójdzie nie tak, zobaczysz to i poprawisz.
@@ -4724,7 +4918,7 @@ class Sowa2:
                     if z.zaczete == 0:
                         self.daj_przeczytac(z)   # po niej idzie jeszcze jakaś akcja
                 else:   # zmiana na ekranie to jeszcze nie skutek: klik w oś czasu Blendera zmienił zaznaczenie, a klatka stała
-                    self.pokaz("dziala", tekst=sierotki("Sprawdzam, czy wyszło"))
+                    self.pokaz("dziala", tekst=sierotki(t("Sprawdzam, czy wyszło")))
             z.zapisz(f"  (odpowiedź {'po' if sprawdzone else 'gotowa'} {time.time() - z.koniec_mowy:.2f} s od końca mowy{'; efekt sprawdzony na miejscu' if dowod else '' if sprawdzone else '; pokaże się, gdy model sprawdzi efekt: ' + watpliwosc})")
             return mozg_mod.SPRAWDZONA if dowod else "Odpowiedź pokazana." if sprawdzone else mozg_mod.CZEKA
 
@@ -4895,10 +5089,10 @@ class Sowa2:
                 odpowiedz = ""
                 tresc = self.tresc_dopiskow(z) + self.obraz_po_akcji(z, pulpit)
         except oko_mod.BrakObrazu:
-            blad_tekst = "Mac nie oddaje obrazu ekranu. Powtórz za chwilę."
+            blad_tekst = t("Mac nie oddaje obrazu ekranu. Powtórz za chwilę.")
         except Exception as blad:  # noqa: BLE001
             if not z.stop.is_set():
-                blad_tekst = f"Coś poszło nie tak: {type(blad).__name__}."
+                blad_tekst = t("Coś poszło nie tak: {co}.", co=type(blad).__name__)
                 z.zapisz(f"  błąd: {blad!r}")
         if not z.przyjete:
             # Nikt na to podejście nie czeka: ani błąd, ani odpowiedź nie wychodzą na wierzch, zdanie pójdzie zwykłą drogą.
@@ -4919,7 +5113,7 @@ class Sowa2:
         if z.wznowione or not z.przyjete or z.sprawdza is not None:   # nieudane spojrzenie po prostu się powtórzy
             return False
         z.wznowione = True
-        self.pokaz_akcje(z, "Połączenie się urwało, próbuję jeszcze raz")
+        self.pokaz_akcje(z, t("Połączenie się urwało, próbuję jeszcze raz"))
         with self.zamek:
             z.wstepna, z.calosc, z.zamkniete, z.pominiete, z.tokeny_od = "", "", False, False, None
         return not z.stop.wait(WZNOWIENIE_S)
@@ -4966,7 +5160,7 @@ class Sowa2:
         """Rozmowa urosła, a zadanie trwa. Stara zostawia notatkę, nowa bierze resztę. Zwraca treść następnej wiadomości.
         Refleks, agenci i czekanie niczego nie zauważą: żyją poza rozmową."""
         od, bylo = time.time(), self.mozg.tokeny
-        self.pokaz_akcje(z, "Zapisuję, na czym stoję")
+        self.pokaz_akcje(z, t("Zapisuję, na czym stoję"))
         notatka, _ = self.mozg.zapytaj(ciaglosc.PROSBA_W_PRACY, lambda: z.stop.is_set() or bool(z.dopiski))
         if z.stop.is_set():
             return []
@@ -4987,10 +5181,7 @@ class Sowa2:
 
     def po_przenosinach(self, z: Zadanie) -> str:
         """Co nowa rozmowa musi wiedzieć o zadaniu w połowie. Notatka powstała z tego, co było na ekranie, więc nie może wyglądać jak słowa programu ani nieść haseł."""
-        notatka = z.notatka
-        for t in tuple(z.tajne):
-            notatka = notatka.replace(t, tajemnice.UKRYTE)
-        notatka, refleks = re.sub(r"[\[\]]", "", tajemnice.ukryj(notatka)).strip(), self.refleks.dla_nowej(z)
+        notatka, refleks = re.sub(r"[\[\]]", "", tajemnice.ukryj(z.notatka, z.tajne)).strip(), self.refleks.dla_nowej(z)
         slowa, kliki = (" / ".join(f"„{d}”" for d in z.dopowiedziane[:z.znane] if isinstance(d, Klikniete) == klik) for klik in (False, True))   # napis na przycisku widgetu wymyślił model
         slowa = "".join((f" Użytkownik powiedział w trakcie, po kolei: {slowa}." if slowa else "", f" W Twoim widgecie kliknął w trakcie: {kliki}." if kliki else "",
                          " Co z tego jest już zrobione, mówi notatka." if z.znane else ""))
@@ -5014,7 +5205,7 @@ class Sowa2:
         if (c := z.doczekane) is not None and not z.wstepna and not z.czeka:   # odświeżyła stronę albo gdzieś zajrzała i dopiero stąd wie, że to jeszcze nie to
             z.doczekane = None
             if time.time() >= c.do:
-                return f"Nie doczekałam się, aż {c.na_co}."
+                return t("Nie doczekałam się, aż {co}.", co=c.na_co)
             z.pominiete = True
             self.czekanie.wroc(c, z, self.czekanie.migawka(self.widok_modelu, self.tytul_modelu), self.odciski_modelu())
             return ""
@@ -5046,7 +5237,7 @@ class Sowa2:
         przy najbliższym z nich, i zamykamy wszystko w tym samym wątku: zamknięcie strumienia z innego wątku
         nie budzi tego, który z niego czyta, i właśnie przez to Sowa wcześniej zawisała."""
         pulpit = Pulpit(self, z, confirm=lambda kontekst: self.zgoda_dla_sdk(z, pulpit, kontekst))
-        odpowiedz, tura, t0, blad_tekst, runner, ostatni_powod = "", 0, time.time(), None, None, None
+        odpowiedz, tura, t0, blad_tekst, kod, runner, ostatni_powod = "", 0, time.time(), None, 0, None, None
         try:
             # przebieg sesji czytany teraz: przerwane poprzednie zadanie zapisało się w nim, zanim to wystartowało
             rozmowa = self.poczatek_rozmowy()
@@ -5116,7 +5307,7 @@ class Sowa2:
                     if teksty:
                         odpowiedz = " ".join(teksty)
                     if wiad.stop_reason == "refusal":
-                        odpowiedz = "Nie mogę tego zrobić."
+                        odpowiedz = t("Nie mogę tego zrobić.")
                     historia.append({"role": "assistant", "content": wiad.content})
                     if wiad.stop_reason == "tool_use":
                         tresc = self.wyniki_tury(z, pulpit, runner, akcje)
@@ -5129,7 +5320,7 @@ class Sowa2:
                                 tresc.append(narzedzia.tekst(uwaga))
                             if wkolo.stoi:   # tutaj narzędzia ruszają, zanim wiadomość się skończy, więc następnej już nie ma
                                 historia.append({"role": "user", "content": tresc})
-                                odpowiedz = "Kręcę się w kółko i nie idzie mi dalej. Co mam zrobić?"
+                                odpowiedz = t("Kręcę się w kółko i nie idzie mi dalej. Co mam zrobić?")
                                 break
                             historia.append({"role": "user", "content": tresc})
                             if z.zamkniete:
@@ -5149,21 +5340,21 @@ class Sowa2:
                 historia.append({"role": "user", "content": self.tresc_dopiskow(z) + self.obraz_po_akcji(z, pulpit)})
             if ostatni_powod == "tool_use" and not z.stop.is_set():
                 z.powod = "kręcenie się w kółko" if wkolo.stoi else f"skończył się limit {self.arg.kroki} kroków"
-                odpowiedz = odpowiedz or "Nie zdążyłam skończyć w limicie kroków."
+                odpowiedz = odpowiedz or t("Nie zdążyłam skończyć w limicie kroków.")
         except Przerwane:
             pass
         except anthropic.AuthenticationError:
-            blad_tekst = "Nie mam dostępu do API. Zaloguj się: ant auth login."
+            blad_tekst = t("Nie mam dostępu do API. Zaloguj się: ant auth login.")
         except anthropic.APIStatusError as blad:
-            blad_tekst = f"Błąd API {blad.status_code}."
+            blad_tekst, kod = t("Błąd API {kod}.", kod=blad.status_code), blad.status_code
             z.zapisz(f"  błąd API {blad.status_code}: {blad.message}")
         except anthropic.APIConnectionError:
-            blad_tekst = "Nie ma połączenia z modelem."
+            blad_tekst = t("Nie ma połączenia z modelem.")
         except oko_mod.BrakObrazu:
-            blad_tekst = "Mac nie oddaje obrazu ekranu. Powtórz za chwilę."
+            blad_tekst = t("Mac nie oddaje obrazu ekranu. Powtórz za chwilę.")
         except Exception as blad:  # noqa: BLE001
             if not z.stop.is_set():
-                blad_tekst = f"Coś poszło nie tak: {type(blad).__name__}."
+                blad_tekst = t("Coś poszło nie tak: {co}.", co=type(blad).__name__)
                 z.zapisz(f"  błąd: {blad!r}")
         finally:
             if runner is not None:
@@ -5173,7 +5364,7 @@ class Sowa2:
                     pass
             if blad_tekst or ostatni_powod == "refusal":
                 z.historia = []  # rozmowa zostaje taka, jaka była przed tym zdaniem
-                if blad_tekst and blad_tekst.startswith("Błąd API 4"):  # albo to ona jest zła: zaczynamy od streszczenia
+                if kod // 100 == 4:  # albo to ona jest zła: zaczynamy od streszczenia
                     with self.zamek:
                         self.rozmowa, self.rozmowa_tokeny = [], 0
             z.gotowe.set()
@@ -5203,7 +5394,7 @@ class Sowa2:
                 potwierdzona = bool(z.wstepna) and not blad_tekst and not z.powod and SPRAWDZONE.fullmatch(odpowiedz or "ok") is not None
                 if odpowiedz and SPRAWDZONE.fullmatch(odpowiedz):
                     odpowiedz = ""  # samo „OK” jest dla programu, nie dla użytkownika
-                odpowiedz = z.wstepna if potwierdzona else blad_tekst or odpowiedz or (f"Czekam, aż {z.czeka[-1].na_co}." if z.czeka and self.czekanie.jest(z.czeka[-1]) else "Gotowe.")
+                odpowiedz = z.wstepna if potwierdzona else blad_tekst or odpowiedz or (t("Czekam, aż {co}.", co=z.czeka[-1].na_co) if z.czeka and self.czekanie.jest(z.czeka[-1]) else t("Gotowe."))
                 if blad_tekst:
                     z.powod = z.powod or blad_tekst.rstrip(".")
                 z.odpowiedz = bez_znakow(odpowiedz)   # do pamięci i nauki idą zwykłe zdania
@@ -5774,7 +5965,7 @@ def pilnuj_ucha(sowa: Sowa2, plik: Path | None, koniec: threading.Event):
         przerwa = 1.0 if time.time() - start > 60 else min(30.0, przerwa * 2)
         print(f"  (ucho padło, kod {proces.exitcode}; uruchamiam je ponownie za {przerwa:.0f} s)")
         if sowa.zadanie is None and not sowa.wyciszona.value:
-            sowa.pokaz("odpowiedz", tekst=sierotki("Przestałam słyszeć. Włączam mikrofon jeszcze raz."))
+            sowa.pokaz("odpowiedz", tekst=sierotki(t("Przestałam słyszeć. Włączam mikrofon jeszcze raz.")))
         koniec.wait(przerwa)
 
 
@@ -5802,7 +5993,9 @@ def main():
         zapis.powod("brak klucza Soniox")
         raise SystemExit(klucz.BRAK)
     try:
-        uruchom(arg, plik)
+        if uruchom(arg, plik):
+            zapis.powod("zmiana języka, wstaję od nowa")
+            wstan_od_nowa()
         zapis.powod("praca skończona")
     except KeyboardInterrupt:
         zapis.powod("Ctrl+C")
@@ -5812,8 +6005,17 @@ def main():
         raise SystemExit(1) from None
 
 
-def uruchom(arg, plik: Path):
-    sowa = Sowa2(arg)
+def wstan_od_nowa():
+    """W tym samym procesie: dla Owlhands.app to dalej ta sama Owlhands, więc nie pyta, czemu się skończyła, i nie uruchamia drugiej."""
+    os.environ.pop(jezyk.ZMIENNA, None)   # inaczej nowa wzięłaby język starej zamiast zapisanego
+    os.environ["OWLHANDS_NOWY_JEZYK"] = "1"
+    sys.stdout.flush()
+    os.execv(sys.executable, [sys.executable, "-u", *sys.argv])
+
+
+def uruchom(arg, plik: Path) -> bool:
+    """True: skończyła tylko po to, żeby wstać w innym języku."""
+    sowa, wstaje = Sowa2(arg), False
     for buduj in (kamera.zbuduj, rozmowa_mod.zbuduj):   # po zmianie w patrzenie/ albo glos/; zwykle nie ma nic do roboty
         threading.Thread(target=buduj, daemon=True).start()
     threading.Thread(target=sowa.na_glos.slady.usun, daemon=True).start()   # rozmowy, których poprzednia Sowa nie zdążyła usunąć u Soniox
@@ -5826,7 +6028,8 @@ def uruchom(arg, plik: Path):
                 if z is not None:
                     z.gotowe.wait()
                 time.sleep(czas_czytania(z.odpowiedz or "" if z is not None else "") if sowa.wyspa else 0.5)  # niech odpowiedź chwilę powisi
-            return
+            return False
+        # dopiero teraz: bez klucza Sowa kończy się bez słowa i ikona ma powiedzieć, że nie wstała
         sowa.pasek = pasek.Pasek(lambda: {"mikrofon": sowa.czuwa}, sowa.od_paska).start()
         pasek.uruchom_ikone()
         if telefon.ZESPOL:
@@ -5850,6 +6053,8 @@ def uruchom(arg, plik: Path):
             praca = threading.Thread(target=sowa.petla, daemon=True)
             praca.start()
             sowa.powiedz_o_przerwanych()
+            if os.environ.pop("OWLHANDS_NOWY_JEZYK", None):
+                sowa.odpowiedz(t("Od teraz mów do mnie po polsku."))
             try:
                 sowa.dyzury.wznow()
             except Exception as blad:  # noqa: BLE001  (to dodatek, jak telefon)
@@ -5866,8 +6071,11 @@ def uruchom(arg, plik: Path):
             czeka.start()
             if sowa.ciaglosc:
                 threading.Thread(target=sowa.ciaglosc.w_tle, args=(koniec,), daemon=True).start()
-            slucha = False
-            while praca.is_alive():   # gdy pętla padnie, program ma się skończyć, a nie zostać głuchy
+            slucha, wolna_od = False, None
+            while praca.is_alive() and not wstaje:   # gdy pętla padnie, program ma się skończyć, a nie zostać głuchy
+                # Chwila spokoju, a nie jeden rzut oka: między kolejką a zadaniem wszystko bywa przez moment puste. Co raz postanowione, tego kolejny klik w język już nie cofa.
+                wolna_od = (wolna_od or time.monotonic()) if sowa.moze_wstac() else None
+                wstaje = wolna_od is not None and time.monotonic() - wolna_od > WSTAJE_PO_S
                 if not slucha and sowa.ucho_gotowe.is_set():
                     slucha = True
                     print("\nSłucham. Mów swobodnie, to jedna ciągła rozmowa. „Stop” przerywa, ruch myszą nie. Ctrl+C kończy.\n")
@@ -5899,6 +6107,7 @@ def uruchom(arg, plik: Path):
             sowa.mozg.zamknij()
         if sowa.wyspa:
             sowa.wyspa.zamknij()
+    return wstaje
 
 
 if __name__ == "__main__":

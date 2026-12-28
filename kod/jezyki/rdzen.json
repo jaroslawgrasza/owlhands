@@ -1,0 +1,38 @@
+{
+ "Spacja": {
+  "en": "Space",
+  "es": "Espacio"
+ },
+ "Tego nie udało mi się cofnąć.": {
+  "en": "I couldn’t undo that.",
+  "es": "No he podido deshacerlo."
+ },
+ "Odwołane: {co}": {
+  "en": "Canceled: {co}",
+  "es": "Cancelado: {co}"
+ },
+ "Zostaje w planie.": {
+  "en": "It’s still planned.",
+  "es": "Sigue en el plan."
+ },
+ "Nie ma tego w planie.": {
+  "en": "It’s not planned anymore.",
+  "es": "Ya no está en el plan."
+ },
+ "(…tu jeszcze {ile} znaków…)": {
+  "en": "(…{ile} more characters here…)",
+  "es": "(…aquí van {ile} caracteres más…)"
+ },
+ "Nie udało mi się zapisać języka, więc zostaje jak było.": {
+  "en": "I couldn’t save the language, so it stays as it was.",
+  "es": "No pude guardar el idioma, así que se queda como estaba."
+ },
+ "Zmienię język, gdy skończę to, co robię.": {
+  "en": "I’ll switch languages once I’m done with this.",
+  "es": "Cambiaré de idioma cuando termine con esto."
+ },
+ "Od teraz mów do mnie po polsku.": {
+  "en": "From now on, talk to me in English.",
+  "es": "A partir de ahora, háblame en español."
+ }
+}

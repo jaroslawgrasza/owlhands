@@ -31,6 +31,7 @@ import obecnosc
 import prywatne
 import przod
 import tajemnice
+from jezyk import wg
 from nazwy import LICZBY, norm
 from prywatne import FAKT, NIE, PROGRAMY_NIE, PRYWATNE, TAK  # noqa: F401  (czekanie.py bierze je stąd)
 
@@ -585,7 +586,7 @@ class Widzi(Oczy):
         """Odpowiedź na linię „widziane”."""
         teraz = teraz or time.time()
         if not self.wlaczone():
-            return "Stałe widzenie ekranu jest wyłączone, więc nie wiesz, co było wcześniej. Włącza je użytkownik, w ustawieniach w notchu albo słowami „patrz na ekran”."
+            return "Stałe widzenie ekranu jest wyłączone, więc nie wiesz, co było wcześniej. Włącza je użytkownik, w ustawieniach w notchu albo słowami " + wg(pl="„patrz na ekran”", en="“keep watching my screen”", es="«mira siempre mi pantalla»") + "."
         minut = min(PAMIETA_S // 60, max(1, minut or 10))
         wpisy = [w for w in self.dziennik.od(teraz - 60 * minut, teraz) if not slowo or norm(slowo) in norm(w.tekst)]
         tekst = "\n".join(map(str, wpisy[-NA_PYTANIE:]))[-NA_PYTANIE_ZN:]

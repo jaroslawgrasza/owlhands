@@ -1,0 +1,9 @@
+"NSMicrophoneUsageDescription" = "Owlhands listens for what you ask it to do. You can mute it in the notch.";
+"NSCameraUsageDescription" = "Owlhands recognizes hand gestures. The image isn’t saved or sent anywhere.";
+"NSAppleEventsUsageDescription" = "Owlhands does what you ask in this app.";
+"NSAudioCaptureUsageDescription" = "Owlhands listens to what’s playing on your Mac when you ask about it.";
+"NSDesktopFolderUsageDescription" = "Owlhands opens and saves the files you ask for.";
+"NSDocumentsFolderUsageDescription" = "Owlhands opens and saves the files you ask for.";
+"NSDownloadsFolderUsageDescription" = "Owlhands opens and saves the files you ask for.";
+"NSRemovableVolumesUsageDescription" = "Owlhands opens and saves the files you ask for.";
+"NSNetworkVolumesUsageDescription" = "Owlhands opens and saves the files you ask for.";

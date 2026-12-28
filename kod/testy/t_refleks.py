@@ -480,6 +480,28 @@ zd, ru = pusc('for i in range(20):\n    nacisnij("a")\n    czekaj(0.1)\nkoniec("
 sprawdz(zd["powod"] == "grał dalej" and sum(x["co"] == "przygotuj" for x in ru) == 1, "użytkownik przeszedł do innego programu i tam pisze: refleks gra w tle", (zd["powod"], [x["co"] for x in ru if x["co"] != "klawisz"]))
 swiat()
 
+# ---- zgoda przy podmianie: dotyczy nowego programu, a nie tego, który jeszcze gra ----
+def myszy(ruchy): return [x["typ"] for x in ruchy if x["co"] == "mysz"]
+
+
+swiat(nazwa="Kup teraz")
+z = Zad()
+RUCHY.clear()
+r.start(z, DANE | {"program": 'budz("stary")\nczekaj(1)\nklik(200, 200)\nczekaj(5)'})
+r.czekaj(z)
+r._wyslij(r.p, t="start", nr=r.nr, **(DANE | {"program": "def f(:", "wolno": True}))
+b = blad(r.czekaj, z)
+zd, gra = r.czekaj(z)
+sprawdz("nie ruszył" in b and zd["rodzaj"] == "blad" and "Kup teraz" in zd["powod"] and not myszy(RUCHY), "nowy nie ruszył: stary nie kupuje za zgodą, która była na nowy", (b, zd, RUCHY))
+z = Zad()
+RUCHY.clear()
+r.start(z, DANE | {"program": 'budz("stary")\nwhile True:\n    patrz()'})
+r.czekaj(z)
+r.start(z, DANE | {"program": 'klik(200, 200)\nczekaj(0.2)\nkoniec("kupione")', "wolno": True})
+zd, gra = r.czekaj(z)
+sprawdz(zd["powod"] == "kupione" and myszy(RUCHY) == [5, 1, 2], "nowy ruszył: zgoda jest jego", (zd, RUCHY))
+swiat()
+
 # ---- podmiana w locie, budzenie, stop ----
 z = Zad()
 RUCHY.clear()

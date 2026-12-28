@@ -18,7 +18,7 @@ prace=()
 wyspa & prace+=$!
 buduj patrzy patrzenie/Info.plist patrzenie/*.swift & prace+=$!
 buduj rozmawia glos/Info.plist glos/*.swift & prace+=$!
-pilnuje() { [[ -x pilnuje && -z $(find pilnowanie/main.swift -newer pilnuje -print -quit) && -f pilnowanie/zbudowane ]] || { pilnowanie/zbuduj.sh && echo "  pilnuje"; }; }
+pilnuje() { [[ -x pilnuje && -z $(find pilnowanie/main.swift notch/jezyk.swift -newer pilnuje -print -quit) && -f pilnowanie/zbudowane ]] || { pilnowanie/zbuduj.sh && echo "  pilnuje"; }; }
 pilnuje & prace+=$!
 buduj zerka - zerkanie/main.swift & prace+=$!
 zle=0; for p in $prace; do wait $p || zle=1; done

@@ -80,7 +80,7 @@ func przeglad(_ scena: [[String: Any]], doKonca: Double, fps: Double = 60, notch
                 usterka(po, "\(a.t) i \(b.t) są na sobie")
             }
             for b in teraz where b.a > 0.3 && a.a > 0.35 && srodek.insetBy(dx: 0.5, dy: 0.5).intersects(b.pole.insetBy(dx: 1, dy: 1)) {
-                if a.t.hasPrefix("znak „") && abs(a.pole.midX - b.pole.midX) < 4 || a.t == "przycisk skrzydeł 3" && b.t == "Ustawienia" { continue } // to jego własne litery
+                if a.t.hasPrefix("znak „") && abs(a.pole.midX - b.pole.midX) < 4 || a.t == "przycisk skrzydeł 3" && b.t == tr("Ustawienia") { continue } // to jego własne litery
                 usterka(po, "\(a.t) jest na „\(b.t)”")
             }
         }

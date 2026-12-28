@@ -18,6 +18,7 @@ import fragment
 import nazwy
 import rece
 from drzewo import JEDNOWIERSZOWE, LISTY, PRZYCISKI, TEKST, WIERSZE
+from jezyk import t
 from mozg import Przerwano
 from nazwy import DOKLADNA, PEWNA, norm, stopien
 from ryzyko import CALA_NAZWA, KASUJE, KONIEC_ZAKUPU, PORADNIK, POST, czysta
@@ -27,15 +28,20 @@ AKCJE = {"klik_nazwa", "wpisz", "przelacz", "menu", "sprawdz", "zmien"}
 ZMIENIAJA = {"left_click", "right_click", "middle_click", "double_click", "triple_click", "left_click_drag", "scroll", "key", "type",
              "otworz_aplikacje", "otworz_strone", "zamknij_aplikacje", "uloz_okna"}   # pozostałe akcje, po których ekran wygląda inaczej
 PROGRAMY = {"otworz_aplikacje", "otworz_strone", "zamknij_aplikacje"}   # po nich z przodu stoi co innego niż przedtem
-KLIK = {"left_click": ("Klikam", {}), "right_click": ("Prawy klik", {"prawy": True}), "double_click": ("Klikam dwa razy", {"ile": 2}),
-        "triple_click": ("Zaznaczam", {"ile": 3})}
+KLIK = {"left_click": ("Klikam „{co}”", {}), "right_click": ("Prawy klik „{co}”", {"prawy": True}), "double_click": ("Klikam dwa razy „{co}”", {"ile": 2}),
+        "triple_click": ("Zaznaczam „{co}”", {"ile": 3})}
+# Wszystkie wzory niżej są na napisy z ekranu, a te bywają po polsku, angielsku i hiszpańsku bez względu na język użytkownika. Pasują do nazw po norm(), czyli bez ogonków i ñ.
 # Te nazwy pytają zawsze, także gdy w poleceniu nie padło nic o usuwaniu ani o kupowaniu. „Usuń z listy” i „Tak, usuń” pytają, zakładka „Usunięte” i „Nie usuwaj” nie.
 # Na początku nazwy po norm(), w środku krótkiej tak, jak stoi na ekranie: bez ogonków „płacę” to angielskie „place”. Długa nazwa to zwykle treść (wiersz
 # z wiadomością), chyba że zaczyna się od zgody: „Akceptuję regulamin sklepu i zamawiam z obowiązkiem zapłaty”.
-NIEODWRACALNE = re.compile(rf"(?:{KASUJE}|{KONIEC_ZAKUPU}|{POST}|place$|sformatuj|o?publikuj|wyloguj|wyczysc pamiec|empty|publish|log ?out|sign ?out)\b|{CALA_NAZWA}$")
-W_KROTKIEJ = re.compile(rf"\b(?:{KASUJE}|{KONIEC_ZAKUPU}|sformatuj)\b", re.I)
+_CZYSCI = r"format (?:the |this )?(?:disk|drive|card|volume|partition)|clear (?:the )?(?:memory|cache)"
+_CZYSCI_ES = r"formate(?:ar|a|e|á|é)|(?:borr|limpi|vac[ií])(?:ar?|e|á|é) (?:la )?(?:memoria|cach[eé])"
+NIEODWRACALNE = re.compile(rf"(?:{KASUJE}|{KONIEC_ZAKUPU}|{POST}|place$|sformatuj|o?publikuj|wyloguj|wyczysc pamiec|empty|publish|log ?out|sign ?out|discard$|transfer$|{_CZYSCI}|"
+                           rf"{_CZYSCI_ES}|publi(?:car|ca|que)|(?:cerrar|cierra|cierre) (?:\w+ ){{0,3}}sesion(?:es)?|vaci(?:ar?|e)|salir de la cuenta|descartar$)\b|{CALA_NAZWA}$")
+W_KROTKIEJ = re.compile(rf"\b(?:{KASUJE}|{KONIEC_ZAKUPU}|sformatuj|{_CZYSCI}|{_CZYSCI_ES})\b", re.I)
 OD_ZGODY = re.compile(r"(?:tak|yes|ok|rozumiem|(?:za)?akceptuj\w*|zapozna\w+|zgadzam|wyrazam|potwierdz\w*|oswiadcz\w*|kontynuuj|przechodze|klikajac|i (?:understand|agree|accept|confirm|have|want|acknowledge|consent)|agree|accept|confirm|continue|proceed|by|"
-                      r"trwale|permanently|przywroc|restore)\b")
+                      r"trwale|permanently|przywroc|restore|"
+                      r"si|acepto|aceptar|entiendo|entendido|comprendo|he leido|confirm(?:o|ar)|(?:estoy )?de acuerdo|continuar|continuo|proceder|declaro|doy mi|autorizo|al (?:hacer|pulsar)|quiero|permanentemente|definitivamente|restaurar)\b")
 # Coś wychodzi na zewnątrz, kosztuje, ginie albo kogoś zaczepia. Takiego kroku nie potwierdza sama zmiana na ekranie i nie robi go odruch.
 POWAZNE = re.compile(
     r"\b(?:wysl\w*|wysyl\w*|przesl\w*|przekaz\w*|send\w*|submit\w*|forward\w*|odpowiedz wszystkim|reply all|udostepni\w*|share|opublik\w*|publik\w*|publish\w*|tweet\w*|"
@@ -46,20 +52,41 @@ POWAZNE = re.compile(
     r"nie zapisuj|don t save|discard\w*|porzuc\w*|odrzuc\w*|reject|decline|archiw\w*|archive\w*|merge|deploy\w*|wdroz\w*|run|uruchom\w*|execute|wykonaj|"
     r"zrezygnuj\w*|wypisz\w*|zablokuj\w*|block|zglos\w*|report|przywroc\w*|revert|restore|cofnij\w*|undo|reset\w*|zresetuj\w*|glos|glosuj|zaglosuj\w*|vote|"
     r"potwierdz\w*|confirm|zatwierdz\w*|approve|akceptuj\w*|zaakceptuj\w*|accept|zezwol\w*|allow|zapisz sie|sign up|zarejestruj\w*|register|obserwuj|follow|lubie|like|"
-    r"wyloguj\w*|log ?out|sign ?out|zaloguj\w*|log ?in|sign ?in|zakoncz\w*|quit|wylacz komputer|shut ?down|restart)\b")
-ZAMYKA = re.compile(r"(?:zamknij (?:okn|kart|wszyst|program|aplikac)|zakoncz|quit|exit(?! full)|close (?:window|tab|all)|czerwony przycisk zamykania|"
-                    r"uruchom ponownie|restart|shut ?down|wylacz (?:komputer|mac)|wymus|force)")
-ZAMYKA_APPLE = re.compile(r"(?:wylacz|uspij|sleep|uruchom ponownie|restart|shut ?down|wymus|force|zablokuj|lock)")
+    r"wyloguj\w*|log ?out|sign ?out|zaloguj\w*|log ?in|sign ?in|zakoncz\w*|quit|wylacz komputer|shut ?down|restart|"
+    r"finish|end(?: (?:the |this )?(?:call|meeting|session|chat|task|process|now))?$|"
+    # po hiszpańsku; „archivo” to menu Plik, „pagina” strona, a „borrador” szkic
+    r"(?:re)?envi\w*|mand(?:ar\w*|al[eo]\w*|asel\w*)|(?:responde\w*|contesta\w*) a todos|compart\w*|publi(?:c|qu)\w*|tuite\w*|twitte\w*|"
+    r"pag(?:ar\w*|a|o|os|ue)|transacci\w*|compr(?:a\w*|e|o)|pedido\w*|pedir\w*|encarg\w*|realizar|tramitar|finaliz\w*|terminar|"
+    r"firm(?:ar\w*|a|e|o)|puj(?:ar\w*|a|e|o)|recargar (?:el |mi )?(?:saldo|movil|telefono|celular|tarjeta)|reserv\w*|suscri\w*|darse de baja|dar de baja|anular\w*|cancelar (?:\w+ ){0,3}?(?:suscripcion|pedido|reserva|cita|compra)|"
+    r"llam(?:ar\w*|a|e|ada\w*)|videollamad\w*|unir\w*|unete|abandon\w*|salir|colgar|cuelga|desconect\w*|coment\w*|invit\w*|"
+    r"elimin\w*|borr(?!ador)\w*|suprim\w*|quit(?:ar\w*|a|e)|papelera|basura|vaci(?:ar\w*|a|e)|desinstal\w*|destru\w*|"
+    r"no guard\w*|sin guardar|descart\w*|rechaz\w*|archiv(?:ar\w*|a|e)|fusion\w*|combinar|desplegar|despliega|implement\w*|ejecut\w*|"
+    r"renunci\w*|bloque\w*|denunci\w*|report(?:ar\w*|a|e)|restaur\w*|revert\w*|revierte|deshac\w*|deshaz|restablec\w*|reinici\w*|vot(?:ar\w*|a|e|o)|"
+    r"confirm\w*|aprob\w*|aprueb\w*|acept\w*|permit\w*|autoriz\w*|registr(?:ar\w*|ate|ese)|inscri\w*|apunt(?:ar\w*|ate)|segu(?:ir|irle)|sigue|me gusta|"
+    r"(?:cerrar|cierra|cierre|iniciar|inicia|inicie) (?:la |tu )?sesion|acceder|apag(?:ar\w*|a|ue))\b")
+ZAMYKA = re.compile(r"(?:zamknij (?:okn|kart|wszyst|program|aplikac)|zakoncz|quit\b|exit(?! full)|close (?:(?:this|the|other|all) )?(?:window|tab|all|button)|czerwony przycisk zamykania|"
+                    r"uruchom ponownie|restart|shut ?down|wylacz (?:komputer|mac)|wymus|force|red close button|finish$|end(?: (?:the |this )?(?:call|meeting|session|chat|task|process|now))?$|"
+                    r"(?:cerrar|cierra|cierre) (?:(?:el|la|las|los|esta|este|otras|otros|todas|todos) ){0,2}(?:ventana|pestana|solapa|tod|programa|aplicaci|app)|salir(?! de (?:la )?pantalla)|finaliza(?:r\b|$)|termina(?:r\b|$)|"
+                    r"reiniciar|apagar(?:$| (?:el |la )?(?:equipo|ordenador|computador|mac))|forzar|boton (?:rojo|de (?:cierre|cerrar)))")
+ZAMYKA_APPLE = re.compile(r"(?:wylacz|uspij|sleep|uruchom ponownie|restart|shut ?down|wymus|force|zablokuj|lock|apagar|reposo|suspender|reiniciar|forzar|bloquear)")
 
 
 # Do POWAZNE: zamykanie, instalowanie i nadpisywanie. Szeroko, bo dla odruchu niepotrzebne trafienie kosztuje tylko pytanie do modelu.
 NIE_ODRUCHEM = re.compile(r"\b(?:zamk\w*|zamyk\w*|close\w*|quit|exit|zakoncz\w*|(?:za|od)?instal\w*|install\w*|z?aktualiz\w*|update\w*|upgrade\w*|wyczysc\w*|clear\w*|s?formatuj\w*|zastap\w*|replace\w*|"
-                          r"nadpisz\w*|overwrite|odlacz\w*|eject|wysun\w*|uspij|sleep|wylacz (?:mac\w*|komputer\w*)|wymus\w*|force|przen(?:ies|os)\w*|zmien nazwe|rename|agree|zgadzam|zgoda|odbierz)\b")
+                          r"nadpisz\w*|overwrite|odlacz\w*|eject|wysun\w*|uspij|sleep|wylacz (?:mac\w*|komputer\w*)|wymus\w*|force|przen(?:ies|os)\w*|zmien nazwe|rename|agree|zgadzam|zgoda|odbierz|"
+                          r"move|claim|collect|pick up|answer|format (?:the |this )?(?:disk|drive|card|volume)|"
+                          r"cerr\w*|cierr\w*|instal\w*|actualiz\w*|mejorar|limpi\w*|formate\w*|reemplaz\w*|remplaz\w*|sustitu\w*|sobrescrib\w*|expuls\w*|reposo|suspend\w*|apag\w*|forz\w*|fuerza|"
+                          r"mover\w*|mueve|muevelo|traslad\w*|renombr\w*|cambiar (?:el |de )?nombre|de acuerdo|acepto|recog\w*|contestar|descolgar)\b")
+
+
+def urwij(tekst: str, ile: int = 38) -> str:
+    tekst = " ".join(str(tekst).split())
+    return f"{tekst[:ile]}…" if len(tekst) > ile else tekst
 
 
 def cytat(tekst: str, ile: int = 38) -> str:
-    tekst = " ".join(str(tekst).split())
-    return f"„{tekst[:ile]}…”" if len(tekst) > ile else f"„{tekst}”"
+    """Dla modelu, w każdym języku tak samo: „Kliknięte: „…”.” czyta potem doswiadczenie.py. Dla człowieka: t("… „{co}”", co=urwij(…))."""
+    return f"„{urwij(tekst, ile)}”"
 
 
 def ryzyko(nazwa: str, menu: str = "") -> str:
@@ -76,8 +103,9 @@ def do_namyslu(nazwa: str, menu: str = "") -> bool:
     return bool(nazwa) and (POWAZNE.search(n) or NIE_ODRUCHEM.search(n) or ryzyko(nazwa, menu)) not in (None, "")
 
 
-SZUKANIE = re.compile(r"\b(?:szukaj|wyszukaj|przeszukaj|szukanie|wyszukiwanie|wyszukiwania|wyszukiwarka|search|find|url|address (?:and|bar)|pas(?:ek|ku) adresu)\b")
-PISANIE = re.compile(r"\b(?:wiadomosc\w*|message\w*|napisz|odpowiedz\w*|reply|koment\w*|comment\w*|post|write)\b")   # „Message #search” to rozmowa
+SZUKANIE = re.compile(r"\b(?:szukaj|wyszukaj|przeszukaj|szukanie|wyszukiwanie|wyszukiwania|wyszukiwarka|search|find|url|address (?:and|bar)|pas(?:ek|ku) adresu|"
+                      r"buscar?|busque|busqueda|buscador|encontrar|barra de direcciones|direccion y busqueda)\b")
+PISANIE = re.compile(r"\b(?:wiadomosc\w*|message\w*|napisz|odpowiedz\w*|reply|koment\w*|comment\w*|post|write|mensaje\w*|escrib\w*|respond\w*|respuesta\w*|comentar\w*|publica\w*|pregunt\w*)\b")   # „Message #search” to rozmowa
 
 
 def pole_szukania(e) -> bool:
@@ -128,7 +156,7 @@ CICHE = re.compile(r"(?:shift\+)?(?:left|right|up|down|home|end|page_?up|page_?d
 # Spacja na takim elemencie go naciska, a w polu jest po prostu tekstem.
 NA_SPACJE = nazwy.PRZYCISKI | nazwy.PRZELACZNIKI | nazwy.POLA | {"AXMenuItem"}
 SKUTEK_S, OTWARCIE_S, W_DRODZE_S = 0.5, 2.5, 2.5   # tyle przed pisaniem czekamy na skutek skrótu; na otwarcie klikniętej rozmowy; na skutek w znanej drodze
-ZEGAR = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d+ ?(?:s|sek\w*|min\w*|godz\w*|sec\w*|hours?|h)\b")   # godzina i „2 min temu”
+ZEGAR = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d+ ?(?:s|sek\w*|min\w*|godz\w*|sec\w*|hours?|seg\w*|horas?|h)\b")   # godzina i „2 min temu”
 ZAZNACZONE_S, WPISANE_S = 0.35, 1.0   # tyle czekamy, aż program zaznaczy fragment; aż pokaże, co po zmianie jest w polu
 CALOSC = 6000               # dłuższy tekst to dokument, a nie pole: nie podmieniamy go w całości
 W_MENU_S = 0.4             # tyle szukamy nietrafionej nazwy w zamkniętych menu: pierwszy odczyt dużego programu potrafi trwać 3 s
@@ -239,7 +267,7 @@ class PoNazwie:
             raise Przerwano from None
         except Exception as b:
             z.zaczete, z.udane, z.dowod = licznik[0] + 1, licznik[1], False
-            if nazwa == "klik_nazwa" and isinstance(b, nazwy.WInnymProgramie) and b.pewny and not (self.scisle or self.lagodnie or POWAZNE.search(norm(str(b.element))) or ryzyko(str(b.element))):
+            if nazwa == "klik_nazwa" and isinstance(b, nazwy.WInnymProgramie) and b.pewny and not (self.scisle or self.lagodnie or self._powazny(b.element)):
                 raise InnyProgram(str(b), b.element.aplikacja) from None   # „Wyślij” ze szkicu w tle zostaje dla modelu
             if isinstance(b, nazwy.BrakNazwy):
                 raise Zawiodlo(str(b) + (self._w_menu(wszystkie(dane)) if nazwa == "klik_nazwa" else "")) from None
@@ -378,9 +406,10 @@ class PoNazwie:
         except nazwy.BrakNazwy as b:
             raise ToolError(str(b)) from None
 
-    def _bez_namyslu(self, *nazwy_: str, menu: str = ""):
-        """Odruch zna tylko początek nazwy. Dopiero tutaj widać całą: „Dalej (kup teraz)”."""
-        if self.lagodnie and (zle := next((n for n in nazwy_ if self.oznaczony or do_namyslu(n, menu)), "")):
+    def _bez_namyslu(self, *nazwy_: str, menu: str = "", grozi: str = ""):
+        """Odruch zna tylko początek nazwy. Dopiero tutaj widać całą: „Dalej (kup teraz)”. grozi: co wiadomo o samym elemencie, choćby nie miał nazwy."""
+        zle = next((n for n in nazwy_ if n and (self.oznaczony or grozi or do_namyslu(n, menu))), "")
+        if self.lagodnie and (zle or grozi):
             raise ToolError(f"{cytat(zle, 80)} to nie jest rzecz do zrobienia odruchem, więc tego nie ruszyłam.")
 
     def _lagodny_klawisz(self, skrot: str, tekst: str):
@@ -524,12 +553,12 @@ class PoNazwie:
     def _za_zgoda(self, typ: str, e, nazwa: str, przy: str = "", role=None, **o_co):
         """Zgoda na ten element. Pytanie mogło wisieć pół minuty, więc potem szukamy go jeszcze raz: zgoda na „Kup bilet” nie jest zgodą
         na to, co w tym czasie stanęło na jego miejscu, a zgoda na „Usuń” z jednego okienka zgodą na „Usuń” z innego."""
-        self._bez_namyslu(nazwy.tytul(e), nazwy.tytul(e.rodzic))
         grozi = self._grozi(e)
-        t, okolica = time.time(), self._okolica(e, "nieodwracalne" if self.oznaczony else grozi)
+        self._bez_namyslu(nazwy.tytul(e), nazwy.tytul(e.rodzic), grozi=grozi)
+        od, okolica = time.time(), self._okolica(e, "nieodwracalne" if self.oznaczony else grozi)
         czego = przy or (nazwy.przy_czym(e, self.s.widok.elementy) if grozi == "nieodwracalne" and self.s.widok is not None else "")
         self._zgoda(typ, o_co.pop("cel", str(e)), e.srodek if e.ramka and e.widoczny else None, grozi=grozi, przy=czego, rola=e.rola, **o_co)
-        if time.time() - t < .5:
+        if time.time() - od < .5:
             return e
         bylo = dataclasses.replace(e)   # program bywa, że oddaje drugi raz ten sam obiekt
         nowy = self._z_wierszem(self.s.szukaj(nazwa, przy, role))
@@ -551,7 +580,8 @@ class PoNazwie:
 
     @staticmethod
     def _grozi(e) -> str:
-        return ryzyko(str(e)) or ryzyko(str(e.rodzic or ""))
+        """Czerwony przycisk zamykania poznajemy po tym, czym jest, a nie po napisie: ten bywa w innym języku albo go nie ma."""
+        return ryzyko(str(e)) or ryzyko(str(e.rodzic or "")) or ("zamyka" if "AXCloseButton" in (e.podrola, getattr(e.rodzic, "podrola", "")) else "")
 
     def _obok(self, e) -> tuple[set[str], set[str]]:
         """Po czym poznać wiersz listy, w którym stoi ten element: jego napisy, także spoza widoku, i osobno przyciski, bo „Edytuj” ma każdy wiersz.
@@ -660,7 +690,7 @@ class PoNazwie:
         self._zapamietaj()
         przed = self.s.przed
         lista = nazwy.lista_z(e, przed) if przed is not None and typ != "right_click" else None
-        self._nacisnij(typ, e, f"{KLIK[typ][0]} {cytat(str(e))}", text)
+        self._nacisnij(typ, e, t(KLIK[typ][0], co=urwij(str(e))), text)  # t: KLIK
         swoje = {id(x) for x in (przed.elementy if przed is not None else ()) if x is e or x.rodzic is e} | {id(e)}
         miejsce = e.ramka
         pole = e if e.rola in nazwy.POLA and typ == "left_click" else None   # klik w pole niczego nie wysyła, choćby nazywało się „Dodaj komentarz”
@@ -749,7 +779,7 @@ class PoNazwie:
                 if self.d.zaznaczone(e) is not None and not self._czekaj(lambda: _to_samo(self.d.zaznaczone(e), tresc), ZAZNACZONE_S):
                     raise ToolError("Nie dało się zaznaczyć tekstu w tym polu, więc nic nie zmieniłam. Kliknij pole i spróbuj: skrót cmd+a, a potem pisz.")
                 rece.wklej(ma, WPISANE_S, wyszlo)
-        wynik = self.pulpit._wykonaj("type", podmien, f"Zmieniam na {cytat(nowe)}" if nowe else f"Usuwam {cytat(stare)}")
+        wynik = self.pulpit._wykonaj("type", podmien, t("Zmieniam na „{co}”", co=urwij(nowe)) if nowe else t("Usuwam „{co}”", co=urwij(stare)))
         if wynik is not None:   # na sucho
             return wynik
         self.trafiony, self.skrot, self.kursor = e, "", ""
@@ -795,7 +825,7 @@ class PoNazwie:
             return f"„{nazwa}” już jest {slowo}, nic nie zmieniam."
         e = self._za_zgoda("left_click", e, nazwa, przy, nazwy.PRZELACZNIKI)
         self._zapamietaj()
-        self._nacisnij("left_click", e, f"{'Włączam' if ma else 'Wyłączam'} {cytat(nazwa)}")
+        self._nacisnij("left_click", e, t("Włączam „{co}”", co=urwij(nazwa)) if ma else t("Wyłączam „{co}”", co=urwij(nazwa)))
         if self.sowa.arg.na_sucho:
             return "[na sucho: nic się nie stało]"
         # przełącznik zmienia się sam albo program podstawia w jego miejsce nowy
@@ -819,7 +849,7 @@ class PoNazwie:
         self._rozlicz()
         self._zapamietaj()
         przyjete = []
-        self.pulpit._wykonaj("menu", lambda: przyjete.append(self.d.nacisnij(p)), f"Wybieram {cytat(p.sciezka[-1])}")
+        self.pulpit._wykonaj("menu", lambda: przyjete.append(self.d.nacisnij(p)), t("Wybieram „{co}”", co=urwij(p.sciezka[-1])))
         if przyjete == [False]:
             raise Zawiodlo(f"„{' > '.join(p.sciezka)}” nie dało się wybrać.")
         self._dlug(POWAZNE.search(norm(p.sciezka[-1])) is not None)

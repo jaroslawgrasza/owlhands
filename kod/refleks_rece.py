@@ -42,6 +42,7 @@ import cv2
 import numpy as np
 import Quartz
 
+import jezyk
 import prywatne
 import rece
 import refleks_oko
@@ -522,7 +523,7 @@ class Nadzor:
                 self.p.limit, self.p.wolal = self.p.t() + float(d["limit_s"]), False
             elif self.p.nauczone:
                 d["sieci"] = (d.get("sieci") or {}) | {self.p.nauczone["klucz"]: self.p.nauczone["plik"]}
-            self.p.d, self.p.podmiana, self.p.zgoda = d, self.p.t(), bool(d.get("wolno")) and self._astra() is None      # wersja Astry gra jeszcze chwilę, a zgoda jest na program Opusa
+            self.p.d, self.p.podmiana, self.p.zgoda = d, self.p.t(), bool(d.get("wolno")) and self.poprzednie is None      # stary program gra jeszcze chwilę, a zgoda jest na nowy: dostaje ją dopiero, gdy ruszy
             self.p.zgoda_od = time.time()
             d["nastawy"] = d.get("nastawy") or self.p.nastawy
             self.p.padl, self.p.proby, self.p.nastawy = 0, [], d["nastawy"]
@@ -590,7 +591,7 @@ class Nadzor:
                         self._daj_stan()
                 elif co == "ruszyl":
                     podmieniony = self.program
-                    if self.poprzednie is not None and self._astra() is not None:
+                    if self.poprzednie is not None:
                         self.p.zgoda, self.p.zgoda_od = bool(self.p.d.get("wolno")), time.time()
                     self.program, self.nowy, self.p.gral, self.poprzednie = p, None, True, None
                     if podmieniony:
@@ -602,10 +603,8 @@ class Nadzor:
                 elif co == "koniec":                         # nie dał się nawet uruchomić
                     p.zabij()
                     self.nowy = None
-                    if self.program:                         # stary gra dalej, więc i zakazy, i treść do puszczenia od nowa mają być jego
-                        if self.poprzednie is not None:
-                            self.p.d, self.poprzednie = self.poprzednie | {"nr": self.p.d.get("nr")}, None
-                        self.powiedz(t="nie ruszyl", nr=self.p.d.get("nr"), blad=reszta[0])
+                    if self.program:
+                        self._zostaje_stary(reszta[0])
                     else:
                         self.zakoncz(*reszta)
                     return
@@ -712,6 +711,13 @@ class Nadzor:
         else:
             self._padl(p)
 
+    def _zostaje_stary(self, blad: str):
+        """Nowy program nie ruszył, a stary gra dalej: zakazy i treść do puszczenia od nowa mają być jego. Zgody nie odzyskuje, bo pytanie dotyczyło już nowego."""
+        if self.poprzednie is not None:
+            self.p.d, self.poprzednie = self.poprzednie | {"nr": self.p.d.get("nr")}, None
+        self.p.zgoda = False
+        self.powiedz(t="nie ruszyl", nr=self.p.d.get("nr"), blad=blad)
+
     def _padl(self, p: Program):
         if p is self.zapas:
             p.zabij()
@@ -719,7 +725,9 @@ class Nadzor:
         elif self.nowy and p is self.nowy[0]:
             self.nowy = None
             blad = p.zabij()
-            if not self.program and self.p:
+            if self.program and self.p:
+                self._zostaje_stary(f"program nie ruszył: {blad}")
+            elif self.p:
                 self.zakoncz(f"program nie ruszył: {blad}", "blad")
         elif p is self.program:
             self.program = None
@@ -1391,7 +1399,7 @@ class Nadzor:
         if t - p.zglosil_o < ZGLOSZENIE_CO_S or p.zgloszen >= ZGLOSZEN:
             return
         p.zglosil_o, p.zgloszen = t, p.zgloszen + 1
-        self._zdjecie(nr, kiedy, "BŁĄD: " + opis)
+        self._zdjecie(nr, kiedy, jezyk.t("BŁĄD: {opis}", opis=opis))      # ten podpis trafia na klatki raportu, które ogląda też człowiek
         if not p.d.get("raporty"):
             p.zgloszone.append(opis[:300])
             return

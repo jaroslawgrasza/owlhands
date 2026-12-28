@@ -15,6 +15,7 @@ import ApplicationServices as AX
 import monitory
 import przod
 from dostepnosc import _atrybut, _ramka
+from jezyk import t, wg
 from monitory import Monitor
 from skroty import otwieranie, ta_sama
 
@@ -293,10 +294,10 @@ def _na_ktorym(sciezka: str, jaki: str) -> str:
     if jaki == "zminimalizuj" or len(monitory.wszystkie()) < 2 or (apl := proces(sciezka)) is None:
         return ""
     m = ekran_okna(apl.processIdentifier())
-    nazwa = f"„{m.nazwa}”" if m.nazwa else ""
+    nazwa = wg(pl="„{}”", en="“{}”", es="«{}»").format(m.nazwa) if m.nazwa else ""
     if jaki == "przenies":
-        return " na głównym ekranie" if m.numer == 1 else f" na ekranie {m.numer}" + (f" ({nazwa})" if nazwa else "")
-    return " (główny ekran)" if m.numer == 1 else f" (ekran {m.numer}" + (f", {nazwa})" if nazwa else ")")
+        return " " + (t("na głównym ekranie") if m.numer == 1 else t("na ekranie {numer}", numer=m.numer) + (f" ({nazwa})" if nazwa else ""))
+    return " (" + (t("główny ekran") if m.numer == 1 else t("ekran {numer}", numer=m.numer) + (f", {nazwa}" if nazwa else "")) + ")"
 
 
 def opis(uklad: list[tuple]) -> str:
@@ -305,5 +306,5 @@ def opis(uklad: list[tuple]) -> str:
     if len(set(gdzie)) == 1 and not any(u[2] == "przenies" for u in uklad):   # wszystko na jednym ekranie: wystarczy raz, na końcu
         gdzie[:-1] = [""] * (len(gdzie) - 1)
     if [u[2] for u in uklad] == ["lewa_polowa", "prawa_polowa"]:
-        return f"{uklad[0][0]} jest na lewej połowie ekranu{gdzie[0]}, a {uklad[1][0]} na prawej{gdzie[1]}."
-    return ", a ".join(f"{u[0]} {OPISY[u[2]]}{g}" for u, g in zip(uklad, gdzie)) + "."
+        return t("{lewy} jest na lewej połowie ekranu{ktorego}, a {prawy} na prawej{drugiego}.", lewy=uklad[0][0], ktorego=gdzie[0], prawy=uklad[1][0], drugiego=gdzie[1])
+    return wg(pl=", a ", en=", and ", es=", y ").join(f"{u[0]} {t(OPISY[u[2]])}{g}" for u, g in zip(uklad, gdzie)) + "."  # t: OPISY

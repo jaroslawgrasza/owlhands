@@ -35,7 +35,7 @@ struct OkoAgenta {
     init(_ numer: Int, _ teraz: Double) { self.numer = numer; poczatek = teraz }
 
     var maPlan: Bool { !etapy.isEmpty }
-    var naglowek: String { maPlan ? etapy[etap] : kroki.last ?? "Zaczyna pracę" }
+    var naglowek: String { maPlan ? etapy[etap] : kroki.last ?? tr("Zaczyna pracę") }
     var naglowekOd: Double { maPlan ? etapOd : krokOd }
 
     mutating func przyjmij(_ w: [String: Any], _ teraz: Double) {

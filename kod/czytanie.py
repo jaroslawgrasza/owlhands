@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from anthropic.tools import ToolError
 
 import drzewo
+import jezyk
 import tajemnice
 from drzewo import OKIENKA, POLA, PRZELACZNIKI, PRZYCISKI, PRZYCISKI_OKNA, TEKST, WIERSZE
 from nazwy import norm
@@ -36,7 +37,7 @@ WIDAC_DALEJ = .8           # tyle swojej wysokości przesuwa się okno „o jede
 DOLADOWANIE_S = 1.5        # tyle lista ma na dołożenie wierszy, zanim uznamy, że to koniec
 POMIJANE = {"AXMenuBar", "AXScrollBar", "AXSplitter", "AXColumn", "AXListMarker", "AXGrowArea", "AXRuler", "AXMatte"}
 WYBRANE = {"AXRadioButton", "AXTab"}
-PLIK = re.compile(r"[\w%-]+\.(?:png|jpe?g|webp|gif|svg|avif)$|^(?:image|obraz|img|logo|icon|ikona)$", re.I)   # nazwa pliku zamiast opisu obrazka nic nie mówi
+PLIK = re.compile(r"[\w%-]+\.(?:png|jpe?g|webp|gif|svg|avif)$|^(?:image|obraz|img|logo|icon|ikona|imagen|icono)$", re.I)   # nazwa pliku zamiast opisu obrazka nic nie mówi
 
 
 @dataclass(eq=False)
@@ -283,6 +284,8 @@ def linie_z(korzen: Wezel | None) -> list[str]:
 # ---- szukanie w przeczytanym ----
 def _rdzen(slowo: str) -> str:
     """Bez końcówki: „fakturę” ma znaleźć „faktury”. Liczby i krótkie słowa zostają całe."""
+    if jezyk.J != "pl" and slowo.endswith("ies") and len(slowo) > 5:
+        return slowo[:-3]   # „policies” i „policy”
     return slowo if any(z.isdigit() for z in slowo) or len(slowo) < 5 else slowo[:max(4, len(slowo) - 2)]
 
 

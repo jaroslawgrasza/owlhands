@@ -12,25 +12,27 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+import jezyk
 import pory
 import ustawienia as ustawienia_mod
+from jezyk import DNI, t, wg
 from wyspa import sierotki
 
 COFKA_S = 5.0
 CZEKA_S = 40.0      # notch pokazuje cofki po kolei i odsyła każdą; gdy milczy tak długo, już go nie ma
-DNI = ("pn", "wt", "śr", "czw", "pt", "sob", "nd")
 
 
 def kiedy_krotko(r: "pory.Rzecz", teraz: datetime) -> str:
     """„jutro 9:00”, „codziennie 8:00”, „pn-pt 8:00”, „co 45 min”: tyle mieści się w wierszu ustawień."""
-    p, d, godzina = r.pora, r.termin, f"{r.termin:%-H:%M}"
+    p, d, godzina = r.pora, r.termin, jezyk.godzina(r.termin)
     if not p.powtarzana:
         za = (d.date() - teraz.date()).days
-        return f"{('dziś', 'jutro', 'pojutrze')[za] if 0 <= za < 3 else f'{DNI[d.weekday()]} {d.day}.{d.month:02}'} {godzina}"
+        bliskie = wg(pl=("dziś", "jutro", "pojutrze"), en=("today", "tomorrow"), es=("hoy", "mañana", "pasado mañana"))
+        return f"{bliskie[za] if 0 <= za < len(bliskie) else f'{DNI[d.weekday()]} {jezyk.data(d)}'} {godzina}"
     if not p.dni:
         return p.rytm() if p.jednostka == "min" else f"{p.rytm()} {godzina}"
     if len(p.dni) == 7:
-        return f"codziennie {godzina}"
+        return f"{wg(pl='codziennie', en='every day', es='todos los días')} {godzina}"
     if len(p.dni) > 2 and p.dni == tuple(range(p.dni[0], p.dni[-1] + 1)):
         return f"{DNI[p.dni[0]]}-{DNI[p.dni[-1]]} {godzina}"
     return f"{', '.join(DNI[d] for d in p.dni)} {godzina}"
@@ -65,6 +67,15 @@ class Dziupla:
                 krok = round(v * 3)
                 self.ustaw(*(("auto", True) if krok == 0 else ("ostroznosc", (krok - 1) / 2)))
             return
+        if co == "jezyk":
+            if v in jezyk.JEZYKI and v != (jezyk.zapisany() or jezyk.J):
+                if jezyk.zapisz(v):
+                    print(f"  (ustawienie: język = {v})")
+                    s.zmien_jezyk(v)
+                else:   # po wstaniu od nowa mówiłaby dalej po staremu
+                    s.odpowiedz(t("Nie udało mi się zapisać języka, więc zostaje jak było."))
+                self.pokaz_ustawienia()
+            return
         if not self.u.ustaw(co, v):
             return
         if co in ("sluch", "cierpliwosc"):
@@ -79,7 +90,7 @@ class Dziupla:
         with lista.zamek:
             rzeczy = sorted(lista.rzeczy, key=lambda r: r.termin.timestamp())[:5]
             plany = [{"nr": r.numer, "kiedy": kiedy_krotko(r, teraz), "co": nazwa_rzeczy(r), "blisko": round(math.exp(-max(0.0, pory.ile_s(teraz, r.termin)) / 43200), 3)} for r in rzeczy]
-        self.sowa.pokaz("ustawienia", **self.u.d | {"pytania": round(self.u.pytania, 3), "ostroznosc": self.u.ostroznosc / 2 if self.u["auto"] else self.u["ostroznosc"], "wiesci": self.sowa.sesje.wlaczone, "patrzy": self.sowa.widzi.patrzy, "plany": plany})
+        self.sowa.pokaz("ustawienia", **self.u.d | {"pytania": round(self.u.pytania, 3), "ostroznosc": self.u.ostroznosc / 2 if self.u["auto"] else self.u["ostroznosc"], "wiesci": self.sowa.sesje.wlaczone, "patrzy": self.sowa.widzi.patrzy, "plany": plany, "jezyk": jezyk.zapisany() or jezyk.J})
 
     # ---- cofanie ----
     def cofnij(self, tekst: str, funkcja: Callable, po: Callable | None = None, opis: str = "", **dane) -> int | None:
@@ -112,7 +123,7 @@ class Dziupla:
         except Exception as blad:  # noqa: BLE001  (użytkownik widział już „cofnięte”, więc musi się dowiedzieć, że to nieprawda)
             print(f"  (cofanie: {blad!r})")
             if cofa:
-                self.sowa.odpowiedz("Tego nie udało mi się cofnąć.")
+                self.sowa.odpowiedz(t("Tego nie udało mi się cofnąć."))
             return
         print(f"  (cofnięte: {opis})")
         if opis:
@@ -196,11 +207,11 @@ class Dziupla:
             if not self.sowa.pory.przywroc(r):
                 raise pory.ZlaPora("Ta pora już minęła.")
             self.pokaz_ustawienia()
-        self.cofnij(f"Odwołane: {nazwa_rzeczy(r)}", wroc, potem="Zostaje w planie.", opis=f"cofnął odwołanie „{nazwa_rzeczy(r)}”: zostaje w planie")
+        self.cofnij(t("Odwołane: {co}", co=nazwa_rzeczy(r)), wroc, potem=t("Zostaje w planie."), opis=f"cofnął odwołanie „{nazwa_rzeczy(r)}”: zostaje w planie")
 
     def zapisane(self, r: "pory.Rzecz"):
         """Nowa rzecz na później."""
-        self.cofnij(f"{nazwa_rzeczy(r)}, {kiedy_krotko(r, self.sowa.pory.teraz())}", lambda: self.sowa.pory.odwolaj(r.numer), potem="Nie ma tego w planie.",
+        self.cofnij(f"{nazwa_rzeczy(r)}, {kiedy_krotko(r, self.sowa.pory.teraz())}", lambda: self.sowa.pory.odwolaj(r.numer), potem=t("Nie ma tego w planie."),
                     opis=f"cofnął zaplanowanie „{nazwa_rzeczy(r)}”: nic się nie zrobi")
 
 
@@ -208,6 +219,6 @@ def cytat_wyslania(tekst: str) -> str:
     """Treść, która zaraz pójdzie w świat, do dymku przy pytaniu. Bez haseł. Z długiej widać początek i koniec, a także to, ile brakuje:
     zgoda na coś, co ucięte po cichu, nie jest zgodą na całość."""
     import tajemnice
-    t = tajemnice.ukryj(" ".join(tekst.split()))
-    return t if len(t) <= 400 else f"{t[:240]} (…tu jeszcze {len(t) - 340} znaków…) {t[-100:]}"
+    tresc = tajemnice.ukryj(" ".join(tekst.split()))
+    return tresc if len(tresc) <= 400 else f"{tresc[:240]} {t('(…tu jeszcze {ile} znaków…)', ile=len(tresc) - 340)} {tresc[-100:]}"
 

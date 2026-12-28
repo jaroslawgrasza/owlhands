@@ -69,6 +69,11 @@ extension Pamiec {
 }
 
 let czytanie = DispatchQueue(label: "czytanie", qos: .userInteractive)
+// Napisy na ekranie bywają w każdym z trzech języków, ale najczęściej w tym, którym mówi użytkownik: ten idzie pierwszy.
+let jezykiNapisow: [String] = {
+    let moj = ProcessInfo.processInfo.environment["OWLHANDS_JEZYK"] ?? "pl", znane = ["pl-PL", "en-US", "es-ES"]
+    return znane.filter { $0.hasPrefix(moj) } + znane.filter { !$0.hasPrefix(moj) }
+}()
 
 func czytaj(_ c: [Substring], z pamiec: Pamiec) {
     let v = c.dropFirst().compactMap { Int($0) }
@@ -79,7 +84,7 @@ func czytaj(_ c: [Substring], z pamiec: Pamiec) {
         let p = VNRecognizeTextRequest()
         p.recognitionLevel = .accurate
         p.usesLanguageCorrection = false   // wynik, liczby i nazwy w grach to nie zdania
-        p.recognitionLanguages = ["pl-PL", "en-US"]
+        p.recognitionLanguages = jezykiNapisow
         try? VNImageRequestHandler(cgImage: o).perform([p])
         for n in p.results ?? [] {
             guard let t = n.topCandidates(1).first else { continue }

@@ -38,7 +38,7 @@ enum Zgoda: String, CaseIterable {
         case .ekran: _ = CGRequestScreenCaptureAccess()
         }
     }
-    var nazwa: String {
+    var nazwa: String {   // tak samo jak w Ustawieniach systemowych. W dzienniku po polsku, człowiekowi przez tr()
         switch self {
         case .mikrofon: "Mikrofon"
         case .dostepnosc: "Dostępność"
@@ -116,7 +116,7 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
     private func zastapIUruchom() {
         let inne = inneSowy()
         guard !inne.isEmpty else { uruchom(); return }
-        guard argumenty.contains("--zastap") || zapytaj("Owlhands już działa, uruchomiona poza aplikacją.", "Jeśli ją zastąpisz, przerwiesz to, co teraz robi.", "Zastąp", "Zostaw") else { NSApp.terminate(nil); return }
+        guard argumenty.contains("--zastap") || zapytaj(tr("Owlhands już działa, uruchomiona poza aplikacją."), tr("Jeśli ją zastąpisz, przerwiesz to, co teraz robi."), tr("Zastąp"), tr("Zostaw")) else { NSApp.terminate(nil); return }
         zapisz("zastępuję Owlhands \(inne)")
         inne.forEach { kill($0, SIGTERM) }
         czekajAzZgasna(inne, do: Date().addingTimeInterval(12))
@@ -127,7 +127,7 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
         if zyja.isEmpty { uruchom(); return }
         if Date() > koniec {
             zapisz("tamta Owlhands nie chce się zamknąć: \(zyja)")
-            _ = zapytaj("Tamta Owlhands nie chce się zamknąć.", "Zamknij ją tam, gdzie ją uruchomiono, i otwórz Owlhands jeszcze raz.", "OK", nil)
+            _ = zapytaj(tr("Tamta Owlhands nie chce się zamknąć."), tr("Zamknij ją tam, gdzie ją uruchomiono, i otwórz Owlhands jeszcze raz."), "OK", nil)
             NSApp.terminate(nil)
             return
         }
@@ -135,6 +135,7 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
     }
 
     // Powłoka logowania, bo klucze i ustawienia można mieć w ~/.zshrc. Środowisko czyste, jak w nowym terminalu.
+    // Z LANG liczy się tylko UTF-8, a język Owlhands wybiera sama (jezyk.py).
     private func uruchom() {
         let dom = NSHomeDirectory(), p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
@@ -155,7 +156,7 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
         od = Date()
         do { try p.run() } catch {
             zapisz("nie da się uruchomić: \(error.localizedDescription)")
-            _ = zapytaj("Owlhands nie wystartowała.", "Nie ma jej kodu w folderze \(folder.path).", "OK", nil)
+            _ = zapytaj(tr("Owlhands nie wystartowała."), tr("Nie ma jej kodu w folderze {folder}.", ["folder": folder.path]), "OK", nil)
             NSApp.terminate(nil)
             return
         }
@@ -175,7 +176,7 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
         if Date().timeIntervalSince(od) > Self.krotko {
             Timer.scheduledTimer(withTimeInterval: proba ? 0.2 : 2, repeats: false) { [weak self] _ in self?.uruchom() }
         } else {
-            if zapytaj("Owlhands wyłączyła się zaraz po starcie.", "Powód jest w jej zapisie.", "Pokaż zapis", "Zamknij") {
+            if zapytaj(tr("Owlhands wyłączyła się zaraz po starcie."), tr("Powód jest w jej zapisie."), tr("Pokaż zapis"), tr("Zamknij")) {
                 NSWorkspace.shared.activateFileViewerSelecting([folder.appendingPathComponent("dziennik/wyjscie.log")])
             }
             NSApp.terminate(nil)
@@ -185,29 +186,29 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
     // ---------- klucz do rozpoznawania mowy ----------
 
     // Klucz idzie z tego okienka prosto do pęku kluczy. Nie przechodzi przez plik, terminal ani agenta, który instalował program.
-    private func poprosOKlucz(_ uwaga: String = "Zamienia Twoją mowę na tekst. Klucz trafi do pęku kluczy tego Maca.") {
+    private func poprosOKlucz(_ uwaga: String = tr("Zamienia Twoją mowę na tekst. Klucz trafi do pęku kluczy tego Maca.")) {
         guard !proba else { zapisz("okienko: klucz"); NSApp.terminate(nil); return }
         let a = NSAlert(), pole = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        a.messageText = "Wklej klucz Soniox"
+        a.messageText = tr("Wklej klucz Soniox")
         a.informativeText = uwaga
-        pole.placeholderString = "Klucz API"
+        pole.placeholderString = tr("Klucz API")
         a.accessoryView = pole
         a.window.initialFirstResponder = pole
-        for n in ["Zapisz", "Skąd go wziąć", "Zamknij"] { a.addButton(withTitle: n) }
+        for n in [tr("Zapisz"), tr("Skąd go wziąć"), tr("Zamknij")] { a.addButton(withTitle: n) }
         NSApp.activate()
         switch a.runModal() {
         case .alertFirstButtonReturn:
             let klucz = pole.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard klucz.range(of: "^[A-Za-z0-9._-]{16,}$", options: .regularExpression) != nil else { poprosOKlucz("To nie wygląda na klucz. Skopiuj go jeszcze raz z konsoli Soniox, z zakładki API Keys."); return }
+            guard klucz.range(of: "^[A-Za-z0-9._-]{16,}$", options: .regularExpression) != nil else { poprosOKlucz(tr("To nie wygląda na klucz. Skopiuj go jeszcze raz z konsoli Soniox, z zakładki API Keys.")); return }
             sprawdz(klucz) { [weak self] dobry in
                 guard let self else { return }
-                guard dobry else { self.poprosOKlucz("Soniox nie zna tego klucza. Skopiuj go jeszcze raz z zakładki API Keys."); return }
-                guard self.schowaj(klucz) else { self.poprosOKlucz("Pęk kluczy nie przyjął klucza. Spróbuj jeszcze raz."); return }
+                guard dobry else { self.poprosOKlucz(tr("Soniox nie zna tego klucza. Skopiuj go jeszcze raz z zakładki API Keys.")); return }
+                guard self.schowaj(klucz) else { self.poprosOKlucz(tr("Pęk kluczy nie przyjął klucza. Spróbuj jeszcze raz.")); return }
                 self.uruchom()
             }
         case .alertSecondButtonReturn:
             NSWorkspace.shared.open(URL(string: "https://console.soniox.com")!)
-            poprosOKlucz("Załóż konto, doładuj je i utwórz klucz w zakładce API Keys. Potem wklej go tutaj.")
+            poprosOKlucz(tr("Załóż konto, doładuj je i utwórz klucz w zakładce API Keys. Potem wklej go tutaj."))
         default: NSApp.terminate(nil)
         }
     }
@@ -239,9 +240,9 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         if let czekaNa {
-            if zapytaj("Owlhands czeka na zgodę: \(czekaNa.nazwa).", "Włącz ją przy Owlhands w Ustawieniach, a wystartuje sama.", "Otwórz Ustawienia", "Zamknij Owlhands") { NSWorkspace.shared.open(czekaNa.ustawienia) }
+            if zapytaj(tr("Owlhands czeka na zgodę: {zgoda}.", ["zgoda": tr(czekaNa.nazwa)]), tr("Włącz ją przy Owlhands w Ustawieniach, a wystartuje sama."), tr("Otwórz Ustawienia"), tr("Zamknij Owlhands")) { NSWorkspace.shared.open(czekaNa.ustawienia) }
             else { NSApp.terminate(nil) }
-        } else if sowa != nil, zapytaj("Zamknąć Owlhands?", "Żeby wróciła, otwórz ją jeszcze raz.", "Zamknij Owlhands", "Zostaw") { NSApp.terminate(nil) }
+        } else if sowa != nil, zapytaj(tr("Zamknąć Owlhands?"), tr("Żeby wróciła, otwórz ją jeszcze raz."), tr("Zamknij Owlhands"), tr("Zostaw")) { NSApp.terminate(nil) }
         return false
     }
 
@@ -268,11 +269,11 @@ final class Aplikacja: NSObject, NSApplicationDelegate {
 }
 
 // Program bez Docka nie ma menu, a bez pozycji „Wklej” okienko na klucz nie przyjęłoby Command-V.
-let menu = NSMenu(), pozycja = NSMenuItem(), edycja = NSMenu(title: "Edycja")
-edycja.addItem(withTitle: "Wytnij", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-edycja.addItem(withTitle: "Kopiuj", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-edycja.addItem(withTitle: "Wklej", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-edycja.addItem(withTitle: "Zaznacz wszystko", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+let menu = NSMenu(), pozycja = NSMenuItem(), edycja = NSMenu(title: tr("Edycja"))
+edycja.addItem(withTitle: tr("Wytnij"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+edycja.addItem(withTitle: tr("Kopiuj"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+edycja.addItem(withTitle: tr("Wklej"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+edycja.addItem(withTitle: tr("Zaznacz wszystko"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 pozycja.submenu = edycja
 menu.addItem(pozycja)
 

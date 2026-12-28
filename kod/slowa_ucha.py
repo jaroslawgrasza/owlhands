@@ -16,6 +16,7 @@ import zlib
 
 import nazwy
 import tajemnice
+from jezyk import wg
 from nazwy import norm
 
 NAJWIECEJ, ZNAKOW = 160, 3500      # Soniox bierze do ok. 10 000 znaków; długa lista pospolitych słów tylko by go zwodziła
@@ -26,13 +27,14 @@ _W = r"(?<!\w)[A-ZĄĆĘŁŃÓŚŻŹÀ-ÖØ-Þ][\w'’.&+-]*"     # słowo od wi
 WIELKIE = re.compile(rf"{_W}(?:[ ]{_W}){{0,3}}")
 W_CUDZYSLOWIE = re.compile(r"[„“\"«]([^„”“\"«»]{2,40})[”“\"»]")
 ZLOZONE = re.compile(r"(?<!\w)(?=\w*[a-z])(?=\w*[A-Z0-9])\w*[a-z0-9][A-Z]\w*(?!\w)")   # YouTube, wPolu, iCloud
+JA = wg(pl=None, en=re.compile(r"I(?:['’](?:m|ve|ll|d))?"), es=None)   # po angielsku „ja” pisze się wielką literą zawsze, więc wyglądałoby na nazwę
 NIE_NAZWA = re.compile(r"[@/\\=<>{}|]|https?:|www\.|\d{3}")
 TRESC = {"AXLink", "AXCell", "AXRow", "AXStaticText", "AXHeading", "AXTab", "AXRadioButton", "AXImage", "AXTextField"}
 
 
 def dobra(nazwa: str) -> str:
     """Nazwa gotowa do wysłania albo pusty napis."""
-    n = " ".join(nazwa.split()).strip(" .,;:!?-()[]\"'„”")
+    n = " ".join(nazwa.split()).strip(" .,;:!?¿¡-()[]\"'„”“«»")
     if not 2 <= len(n) <= 40 or len(n.split()) > 4 or not re.search(r"[^\W\d_]{2}", n) or NIE_NAZWA.search(n) or tajemnice.ukryj(n) != n or tajemnice.zdanie_tajne(n) or tajemnice.pole_tajne(n):
         return ""
     return n
@@ -44,8 +46,8 @@ def ze_zdania(tekst: str) -> list[str]:
         return []
     znalezione = [*W_CUDZYSLOWIE.findall(tekst), *ZLOZONE.findall(tekst)]
     for m in WIELKIE.finditer(tekst):
-        przed = tekst[:m.start()].rstrip(" „“\"(")
-        slowa = m[0].split()
+        przed = tekst[:m.start()].rstrip(" „“\"(¿¡")
+        slowa = [s for s in m[0].split() if not (JA and JA.fullmatch(s))]
         if not przed or przed[-1] in ".!?:\n":   # początek zdania: wielka litera nic nie znaczy, chyba że po nim stoi następna
             slowa = slowa if len(slowa) > 1 else []
         znalezione.append(" ".join(slowa))

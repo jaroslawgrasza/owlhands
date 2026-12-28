@@ -16,6 +16,7 @@ import po_nazwie
 import rece
 import skroty
 import tajemnice
+from jezyk import wg
 from nazwy import norm
 
 WLACZONE = os.environ.get("SOWA_ODRUCHY", "1") != "0"
@@ -25,23 +26,41 @@ WLASNYCH_SLOW = 3        # tyle słów o czymś musi mieć zdanie, w którym now
 
 # ---- słowa, których bez rozumienia nie da się wykonać ----
 # Zaimki i nieokreślone: za każdym razem znaczą co innego, także w tym samym zdaniu.
-ZAIMKI = re.compile(r"\b(?:go|ja|je|jego|jej|ich|im|mu|nim|nia|nich|nimi|niego|niej|nie|oba|obie|obu|tamt\w*|cos|cokolwiek|ktos|ktokolwiek|gdzies|gdziekolwiek|jakis|jakas|jakies|jakikolwiek|jakakolwiek|jakiekolwiek|nic|nikt)\b")
+ZAIMKI = re.compile(wg(pl=r"\b(?:go|ja|je|jego|jej|ich|im|mu|nim|nia|nich|nimi|niego|niej|nie|oba|obie|obu|tamt\w*|cos|cokolwiek|ktos|ktokolwiek|gdzies|gdziekolwiek|jakis|jakas|jakies|jakikolwiek|jakakolwiek|jakiekolwiek|nic|nikt)\b",
+                       en=r"\b(?:it|its|itself|he|him|his|she|her|hers|they|them|their|theirs|both|either|neither|none|no|not|don|dont|never|some|any|\w*(?:some|any|every|no)(?:thing|one|body|where)|whatever|whoever|wherever|whichever|one|ones)\b",
+                       es=r"\b(?:lo|le|les|ella|ellas|ellos|ello|se|ambos|ambas|ningun\w*|algun\w*|algo|alguien|nada|nadie|no|nunca|cualquier\w*|quienquiera|aquel\w*|"
+                          r"\w+[aei]r(?:me|te|se|nos)?(?:lo|la|los|las|le|les)|\w{2,}(?:me|te|se)(?:lo|la|los|las)|"   # „abrirlo”, „mandaselo”; „cierrala” rozpoznaje dopiero lista, bo tak samo kończy się „pantalla”
+                          r"(?:abre|cierra|pon|haz|borra|elimina|manda|envia|copia|pega|guarda|busca|muestra|quita|pausa|apaga|enciende|activa|desactiva|mueve|cambia|lee|escribe|sube|baja|usa|deja|pasa|trae|toma|di|da)(?:lo|la|los|las|le|les))\b"))
 # Wskazanie palcem na ekran: przeszkadza tylko krokom, które zależą od tego, co na nim jest.
-WSKAZUJE = re.compile(r"\b(?:to|ten|ta|te|tego|tej|tym|tych|tymi|tu|tutaj|tam|stad|stamtad)\b")
+WSKAZUJE = re.compile(wg(pl=r"\b(?:to|ten|ta|te|tego|tej|tym|tych|tymi|tu|tutaj|tam|stad|stamtad)\b", en=r"\b(?:this|that|these|those|here|there)\b", es=r"\b(?:est[aeo]s?|es[aeo]s?|aqui|aca|ahi|alli|alla)\b"))
 WSZEDZIE_TAK_SAMO = {"key", "menu", "uloz_okna", "otworz_aplikacje", "otworz_strone", "sprawdz"}
 # „Następny” z przyciskiem „Następny” znaczy zawsze to samo, a z klikiem w „Faktura za prąd” tylko raz.
-WZGLEDNE = re.compile(r"\b(now|kolejn|nastepn|poprzedn|aktualn|obecn|biezac|nieprzeczytan|zaznaczon|wybran|otwart)\w*")
+WZGLEDNE = re.compile(wg(pl=r"\b(now|kolejn|nastepn|poprzedn|aktualn|obecn|biezac|nieprzeczytan|zaznaczon|wybran|otwart)\w*",
+                         en=r"\b(new|next|previous|prior|current|active|unread|selected|chosen|highlighted|opened)(?:er|est|ly)?\b", es=r"\b(nuev|siguient|proxim|anterior|actual|sin leer|no leid|seleccionad|elegid|marcad|abiert)(?:[oae]s?|es)?\b"))
 # Kolejność na liście i czas.
-ZALEZY = re.compile(r"\b(?:ostatni\w*|pierwsz\w*|drug\w*|trzec\w*|czwart\w*|piat\w*|"
+ZALEZY = re.compile(wg(pl=r"\b(?:ostatni\w*|pierwsz\w*|drug\w*|trzec\w*|czwart\w*|piat\w*|"
                     r"inn[aeyi]\w*|losow\w*|dzis\w*|wczoraj\w*|przedwczoraj\w*|jutr\w*|pojutrz\w*|teraz|przed chwila|przedtem|wczesniej\w*|znow\w*|jeszcze raz|"
-                    r"tak samo|tak jak|poniedzial\w*|wtor\w*|srod\w*|sobot\w*|niedziel\w*|godzin\w*|minut\w*|tydzien|tygodni\w*|miesiac\w*)\b")
-NAJ = re.compile(r"\bnaj(?!lep)\w{3,}")
+                    r"tak samo|tak jak|poniedzial\w*|wtor\w*|srod\w*|sobot\w*|niedziel\w*|godzin\w*|minut\w*|tydzien|tygodni\w*|miesiac\w*)\b",
+                       en=r"\b(?:last|latest|first|second|third|fourth|fifth|other|another|different|random\w*|today\w*|tonight|yesterday\w*|tomorrow\w*|now|earlier|previously|recent\w*|again|once more|same|like before|"
+                          r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?|hours?|minutes?|weeks?|weekend|months?|years?|o clock)\b",
+                       es=r"\b(?:ultim\w*|primer\w*|segund\w*|tercer\w*|cuart[oa]\w*|quint[oa]\w*|otr[oa]s?|distint\w*|diferent\w*|aleatori\w*|al azar|hoy|ayer|anteayer|antier|anoche|manana|ahora|antes|recien\w*|otra vez|de nuevo|nuevamente|vuelve a \w+[aei]r|"
+                          r"mism[oa]s?|igual que|como antes|lunes|martes|miercoles|jueves|viernes|sabados?|domingos?|horas?|minutos?|semanas?|mes|meses|anos?)\b"))
+NAJ = re.compile(wg(pl=r"\bnaj(?!lep)\w{3,}", en=r"\b(?:most|least|(?!(?:request|interest|pinterest|forest|contest|protest|suggest|digest|harvest|everest|budapest|bucharest|honest|modest)\b)\w{3,}est)\b",
+                    es=r"\b(?:el|la|los|las|lo) (?:\w+ )?(?:mas|menos) \w{3,}|\b(?:mayor|menor|peor|maxim[oa]|minim[oa])(?:es|s)?\b"))
 # W nowej wartości takie słowo znaczy, że to nie sama nazwa: zdanie ma dalszy ciąg, pyta albo mówi, gdzie i jak coś zrobić.
-DALSZY_CIAG = set("i a oraz ale nie potem nastepnie pozniej tylko zeby ze bo gdy jesli jezeli albo lub czy tez jeszcze prosze od".split())
-PYTA = set("co kto kogo komu czym kim jak jaki jaka jakie jakich jakim gdzie kiedy ile dlaczego czemu po czyj ktory ktora ktore ktorego skad dokad".split())
-NA_POCZATKU = set("na w we z ze do od dla o u po pod nad przy przez bez za przed miedzy jako".split())
-MOJE = set("moj moja moje mojego mojej moim moich swoj swoja swoje swojego swojej swoim nasz nasza nasze mnie mi sobie siebie".split())
-JAK = set("dalej wolniej szybciej glosniej ciszej ponownie szybko wolno powoli zaraz wiecej mniej lepiej razem osobno troche bardziej wszystko wszystkie wszystkich wszystkim kazdy kazda kazde".split())
+DALSZY_CIAG = wg(pl=set("i a oraz ale nie potem nastepnie pozniej tylko zeby ze bo gdy jesli jezeli albo lub czy tez jeszcze prosze od".split()),
+                 en=set("and but or nor not then after afterwards later only so that because since when while until before if unless either also too still please from to".split()),
+                 es=set("y e pero sino o u ni no luego despues entonces solo solamente para que porque pues cuando mientras hasta antes si tambien aun todavia favor desde".split()))
+PYTA = wg(pl=set("co kto kogo komu czym kim jak jaki jaka jakie jakich jakim gdzie kiedy ile dlaczego czemu po czyj ktory ktora ktore ktorego skad dokad".split()),
+          en=set("what who whom whose which where when why how is are was were does do did can could would should will".split()), es=set("que quien quienes cual cuales como donde adonde cuando cuanto cuanta cuantos cuantas porque cuyo cuya".split()))
+NA_POCZATKU = wg(pl=set("na w we z ze do od dla o u po pod nad przy przez bez za przed miedzy jako".split()), en=set("on in into onto inside at with to from for about of off under over by near through without behind before after between as like".split()),
+                 es=set("en a al con de del desde hacia hasta para por sobre bajo sin tras entre ante como segun contra dentro".split()))
+MOJE = wg(pl=set("moj moja moje mojego mojej moim moich swoj swoja swoje swojego swojej swoim nasz nasza nasze mnie mi sobie siebie".split()), en=set("my mine your yours our ours me myself us i".split()),
+          es=set("mi mis mio mia mios mias tu tus tuyo tuya su sus suyo suya nuestro nuestra nuestros nuestras me te nos yo conmigo".split()))
+JAK = wg(pl=set("dalej wolniej szybciej glosniej ciszej ponownie szybko wolno powoli zaraz wiecej mniej lepiej razem osobno troche bardziej wszystko wszystkie wszystkich wszystkim kazdy kazda kazde".split()),
+         en=set("further slower faster louder quieter again quickly fast slowly soon more less better together separately bit much lot all every each everyone everything way".split()),
+         es=set("mas menos despacio lento rapido rapidamente fuerte nuevamente pronto enseguida mejor junto juntos juntas separado aparte poco mucho bastante todo toda todos todas cada".split()))
+_ZAMYKA = wg(pl=r"zam(?:kn|yk)\w+", en=r"clos(?:e|ing)", es=r"cierr(?:a|e|es|en|ame|eme)|cerr(?:a|ar|ame|arme)")
 
 # ---- skróty, które niczego nie zmieniają w treści ----
 # Pojedyncze litery odpadają: w poczcie „e” archiwizuje, a „#” kasuje. Wycinanie, zaznaczanie całości i wklejanie też.
@@ -177,7 +196,7 @@ def _zalezy_od_ekranu(zdanie: str, o: Odruch, droga: pamiec.Droga) -> bool:
 def _o_zamkniecie(klucz: str) -> bool:
     """„Zamknij kartę”: prośba o jedno zamknięcie i o nic więcej."""
     s = klucz.split()
-    return 2 <= len(s) <= SLOW_ZAMKNIECIA and re.fullmatch(r"zam(?:kn|yk)\w+", s[0]) is not None and not set(s) & (DALSZY_CIAG | PYTA) and not po_nazwie.do_namyslu(" ".join(s[1:]))
+    return 2 <= len(s) <= SLOW_ZAMKNIECIA and re.fullmatch(_ZAMYKA, s[0]) is not None and not set(s) & (DALSZY_CIAG | PYTA) and not po_nazwie.do_namyslu(" ".join(s[1:]))
 
 
 def _tylko_zamyka(kroki: list[str]) -> bool:

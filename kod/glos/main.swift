@@ -60,7 +60,7 @@ Thread.detachNewThread {
 }
 
 func zacznij() {
-    do { try dzwiek.wlacz() } catch { koniec((error as? Blad)?.opis ?? "mikrofon nie chce się włączyć") }
+    do { try dzwiek.wlacz() } catch { koniec((error as? Blad)?.opis ?? tr("mikrofon nie chce się włączyć")) }
     dzwiek.naGotowe = { powiedz(["t": "gotowe", "echo": dzwiek.bezEcha, "czemu": dzwiek.czemu]) }
     dzwiek.naGotowe()
     var glosno = false
@@ -76,8 +76,8 @@ func zacznij() {
 DispatchQueue.main.async {
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized: zacznij()
-    case .notDetermined: AVCaptureDevice.requestAccess(for: .audio) { tak in DispatchQueue.main.async { tak ? zacznij() : koniec("nie mam zgody na mikrofon") } }
-    default: koniec("nie mam zgody na mikrofon")
+    case .notDetermined: AVCaptureDevice.requestAccess(for: .audio) { tak in DispatchQueue.main.async { tak ? zacznij() : koniec(tr("nie mam zgody na mikrofon")) } }
+    default: koniec(tr("nie mam zgody na mikrofon"))
     }
 }
 NSApplication.shared.setActivationPolicy(.prohibited)

@@ -43,6 +43,7 @@ class Sowa:
         self.czekanie = NS(w_tle=lambda koniec: (patrzyla.append(time.time()), koniec.wait(), time.sleep(.3), zamykanie.append("czekanie na zmianę")))
         self.slowa = NS(w_tle=nic, pamiec=None, lista=[])
         self.dosw = self.ciaglosc = self.mozg = self.wyspa = None
+        self.moze_wstac = lambda: False   # nikt nie zmienia języka
         threading.Timer(0.8, self.ucho_gotowe.set).start()   # ktoś włącza mikrofon dopiero po chwili
 
     def petla(self):

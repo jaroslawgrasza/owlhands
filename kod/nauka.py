@@ -10,6 +10,7 @@ import re
 from urllib.parse import quote, unquote_plus
 
 import linie
+from jezyk import wg
 from nazwy import PEWNA, norm, ocena
 from pamiec import MIEJSCE, Droga, Fakt
 from po_nazwie import POWAZNE, szukanie
@@ -21,10 +22,13 @@ ADRES = {"cmd+t", "cmd+l", "cmd+n"}                # od tego można zacząć na 
 W_NAZWIE_SERWISU = re.compile(r"https?://[^/?#]*\{\d+\}", re.I)   # na jaki serwis wejść, też nie
 NAJWIECEJ_KROKOW, STALY_ADRES, STALY_TEKST = 25, 40, 3
 # Zdanie, które wskazuje na coś z ekranu albo z rozmowy.
-WSKAZUJE = re.compile(r"\b(?:to|ten|ta|te|tego|tej|tym|tych|tu|tutaj|tam\w*|go|ja|je|jego|jej|ich|im|mu|nim|nia|nich|niego|niej|now\w+|ostatni\w*|pierwsz\w*|drug\w*|trzec\w*|kolejn\w*|nastepn\w*|poprzedn\w*|"
-                      r"nieprzeczytan\w*|zaznaczon\w*|aktualn\w*|obecn\w*|biezac\w*|najnowsz\w*|najstarsz\w*)\b")
+WSKAZUJE = re.compile(wg(pl=r"\b(?:to|ten|ta|te|tego|tej|tym|tych|tu|tutaj|tam\w*|go|ja|je|jego|jej|ich|im|mu|nim|nia|nich|niego|niej|now\w+|ostatni\w*|pierwsz\w*|drug\w*|trzec\w*|kolejn\w*|nastepn\w*|poprzedn\w*|"
+                      r"nieprzeczytan\w*|zaznaczon\w*|aktualn\w*|obecn\w*|biezac\w*|najnowsz\w*|najstarsz\w*)\b",
+                         en=r"\b(?:this|that|these|those|here|there|it|its|he|him|his|she|her|hers|they|them|their|new|last|latest|first|second|third|next|previous|unread|selected|highlighted|current|newest|oldest)\b",
+                         es=r"\b(?:est[aeo]s?|es[aeo]s?|aquel\w*|aqui|aca|ahi|alli|alla|lo|le|les|ella|ellos|ellas|su|sus|nuev[oa]s?|ultim[oa]s?|primer\w*|segund[oa]s?|tercer\w*|siguientes?|proxim[oa]s?|anterior(?:es)?|sin leer|no leid[oa]s?|seleccionad[oa]s?|actual(?:es)?|"
+                            r"\w+[aei]r(?:lo|la|los|las|le|les)|\w{2,}(?:me|te|se)(?:lo|la|los|las)|(?:abre|cierra|pon|haz|borra|manda|envia|copia|pega|guarda|busca|muestra|quita|mueve|cambia|lee|responde|contesta)(?:lo|la|los|las|le|les))\b"))
 
-INSTRUKCJA = """Dostajesz zadania, które asystentka głosowa Owlhands wykonała na Macu: słowa użytkownika i linie, które do tego doprowadziły. Zrób z nich pamięć na przyszłość.
+INSTRUKCJA = ("""Dostajesz zadania, które asystentka głosowa Owlhands wykonała na Macu: słowa użytkownika i linie, które do tego doprowadziły. Zrób z nich pamięć na przyszłość.
 
 droga: przepis wielokrotnego użytku, żeby następnym razem to samo, także z innymi danymi, zrobiło się bez zastanawiania.
 - To, co pochodzi z polecenia i następnym razem będzie inne (osoba, treść, plik, wartość, wybór z listy), zamień na {1}, {2} i tak dalej: w krokach, w nazwie i w odpowiedzi. Reszta linii zostaje znak w znak. \
@@ -32,8 +36,10 @@ Nazwa własna, która padła w zdaniu użytkownika, jest zawsze miejscem na dane
 W linii „otwórz https://…” miejscem na dane są szukane słowa w adresie (otwórz https://www.youtube.com/results?search_query={1}), a w wartosci stoją wtedy tak, jak w zdaniu: zwykłe słowa, bez %20 i plusów.
 - Kroki bierz tylko z podanych linii, w tej samej kolejności. Pomiń te, które niczego nie wniosły: pomyłki, powroty, przewijanie. W nawiasie [ ] stoi aplikacja i strona, w której działy się następne linie; to nie krok.
 - Ostatni krok to sprawdź „NAPIS” z napisem, który widać dopiero po udanym zadaniu: wziętym z linii „pojawiło się” albo {1}. Gdy żaden się nie nadaje, bo przy innych danych będzie inny, pomiń ten krok.
-- nazwa: 2-6 słów, z aplikacją, np. „Nowa notatka w Notatkach”. parametry: krótki opis każdego miejsca, tak żeby było wiadomo, jak go zapisać, np. „osoba, dokładnie jak na liście rozmów”. \
-wartosci: wartości z tego przebiegu, znak w znak jak w liniach. odpowiedz: jedno krótkie zdanie w formie żeńskiej, z miejscami na dane.
+- nazwa: 2-6 słów, z aplikacją, np. """ + wg(pl="„Nowa notatka w Notatkach”", en="„New note in Notes”", es="„Nueva nota en Notas”") + """. parametry: krótki opis każdego miejsca, tak żeby było wiadomo, jak go zapisać, np. """ +
+                 wg(pl="„osoba, dokładnie jak na liście rozmów”", en="„person, exactly as in the conversation list”", es="„persona, tal como aparece en la lista de conversaciones”") + """. \
+wartosci: wartości z tego przebiegu, znak w znak jak w liniach. odpowiedz: jedno krótkie zdanie """ + wg(pl="w formie żeńskiej, z miejscami na dane.", en="po angielsku, z miejscami na dane, np. „Saved the note: {1}.”",
+                                                                                                            es="po hiszpańsku, w formie żeńskiej, gdy mówi o Owlhands, z miejscami na dane, np. „Nota guardada: {1}.”") + """
 - Gdy to samo robi już znana droga, nie twórz nowej: w jak_droga podaj jej numer, a w wartosci to, co wstawić w jej miejsca.
 - lagodna: true, gdy każdy krok tylko coś otwiera, pokazuje, wyszukuje, odtwarza, przełącza ustawienie albo widok, które równie łatwo przełączyć z powrotem, albo zapisuje nową notatkę użytkownika. \
 false, gdy choć jeden coś wysyła, usuwa, nadpisuje, zamyka, kupuje, rezerwuje, uruchamia, instaluje, udostępnia, łączy z kimś albo zmienia dane, z których korzystają inni, i wtedy, gdy nie wiadomo, co robi. \
@@ -41,12 +47,16 @@ Drogę z true program przejdzie następnym razem od razu, nie pytając nikogo.
 - droga i jak_droga to null, gdy użytkownik o coś pytał, gdy zadanie dotyczyło tego, co akurat było na ekranie („kliknij to”, „odpowiedz na ten mail”, „wejdź w nowego maila”), gdy coś zostało wybrane z listy według miejsca albo czasu, \
 gdy tekst poszedł do rozmowy albo dokumentu, który już był otwarty, gdy w potrzebnych liniach są współrzędne, gdy wynik się nie udał albo gdy następne słowa użytkownika pokazują, że nie o to chodziło.
 
-fakty: zdania, które przydadzą się później: kto jest kim i jak się nazywa na liście („Ania to Anna Kowalska w Wiadomościach”), jak użytkownik coś woli, co poprawił, co znaczą jego słowa. \
+fakty: zdania, które przydadzą się później: kto jest kim i jak się nazywa na liście (""" + wg(pl="„Ania to Anna Kowalska w Wiadomościach”", en="„Annie is Anna Smith in Messages”", es="„Ani es Ana García en Mensajes”") + """), jak użytkownik coś woli, co poprawił, co znaczą jego słowa. \
 Tylko to, co wprost wynika z jego słów i z linii, a nie ma tego wśród znanych faktów. Bez haseł, kodów, treści wiadomości, zdrowia i pieniędzy. Zwykle nie ma żadnego.
 trwaly: true, gdy będzie to prawdą także za rok: ludzie, konta, zwyczaje, upodobania, znaczenie słów. false, gdy dotyczy tego, nad czym teraz pracuje: która sesja albo czat co robi, szczegóły bieżącego projektu, plany i terminy. \
 Takie fakty po dwóch tygodniach wygasają.
-
-Zwróć sam JSON, listę po jednym obiekcie na zadanie: {"zadanie": 1, "droga": {"nazwa", "parametry": [], "kroki": [], "odpowiedz", "wartosci": [], "lagodna": false} albo null, "jak_droga": numer albo null, "wartosci": [], "fakty": [{"tekst", "trwaly": true}]}"""
+""" + wg(pl="", en="""
+Użytkownik mówi po angielsku i czyta tę pamięć. nazwa, parametry, odpowiedz i fakty pisz po angielsku, choć ta instrukcja i linie są po polsku; to, co jest już zapisane w innym języku, zostaw. Kroki zostają znak w znak.
+""", es="""
+Użytkownik mówi po hiszpańsku i czyta tę pamięć. nazwa, parametry, odpowiedz i fakty pisz po hiszpańsku, choć ta instrukcja i linie są po polsku; to, co jest już zapisane w innym języku, zostaw. Kroki zostają znak w znak.
+""") + """
+Zwróć sam JSON, listę po jednym obiekcie na zadanie: {"zadanie": 1, "droga": {"nazwa", "parametry": [], "kroki": [], "odpowiedz", "wartosci": [], "lagodna": false} albo null, "jak_droga": numer albo null, "wartosci": [], "fakty": [{"tekst", "trwaly": true}]}""")
 
 PODZIAL = """Dostajesz ponumerowane fakty, które asystentka głosowa zapamiętała o użytkowniku. Wskaż te, które są tylko na teraz: która sesja, czat albo plik do czego służy, szczegóły bieżącego projektu, plany i terminy. \
 Pozostałe są na stałe: kto jest kim, konta, zwyczaje, upodobania, co znaczą jego słowa. Gdy nie masz pewności, zostaw fakt na stałe.

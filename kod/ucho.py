@@ -36,6 +36,8 @@ import numpy as np
 
 import priorytet
 import slowa_ucha
+from imie import WOLACZ
+from jezyk import J, t, wg
 
 PROBKOWANIE = 16000
 BLOK = 480  # 30 ms
@@ -46,17 +48,20 @@ SONIOX_EU = "wss://stt-rt.eu.soniox.com/transcribe-websocket"
 # Nazwy, które padają w poleceniach; Soniox dostaje je jako „terms”.
 # Lokalny Whisper pisał w ich miejsce „Clodo”, „Clodda”, „koda” zamiast Claude, „Odpracu Spotify”, „trymu”.
 SLOWNIK = ["Owlhands", "Sowa", "Claude", "Safari", "Spotify", "YouTube", "Finder", "Gmail", "ChatGPT", "Codex", "Sonnet", "Opus",
-           "Notatki", "Apple Music", "pełny ekran", "No folder", "zminimalizuj", "przewiń", "kartę", "zapauzuj", "włącz", "wyłącz"]
+           *wg(pl=["Notatki", "Apple Music", "pełny ekran", "No folder", "zminimalizuj", "przewiń", "kartę", "zapauzuj", "włącz", "wyłącz"],
+               en=["Notes", "Apple Music", "full screen", "No folder", "minimize", "scroll down", "new tab", "unpause", "unmute", "Wi-Fi"],
+               es=["Notas", "Apple Music", "pantalla completa", "No folder", "minimiza", "desplázate", "pestaña", "pausa", "activa", "desactiva"])]
 KONFIGURACJA = {
     "model": "stt-rt-v6", "audio_format": "pcm_s16le", "sample_rate": PROBKOWANIE, "num_channels": 1,
-    "language_hints": ["pl"],
+    "language_hints": [J],   # podpowiedź, a nie zakaz: tytuł albo zdanie w innym języku dalej przechodzi
     # Sam zdań nie zamyka: robił to na krótkich pauzach i gubił to, co padło tuż po nich („Zapisz to (0,3 s) na pulpicie” kończyło się na „Zapisz to.”
     # w 6 na 6 prób, a bez tego w żadnej ze stu, 25.12.2026). O końcu decyduje ucho
     "enable_endpoint_detection": False,
     # Czyj to głos. Bez dopłaty i bez opóźnienia (25.12.2026: tekst po 0,39 s z tym i po 0,40 s bez, w 16 na 16 prób te same słowa), a cudze zdanie poznaje po 0,8 s
     "enable_speaker_diarization": True,
-    "context": {"terms": SLOWNIK, "general": [{"key": "dziedzina",
-                                               "value": "polecenia głosowe do sterowania komputerem Mac"}]},
+    "context": {"terms": SLOWNIK, "general": [wg(pl={"key": "dziedzina", "value": "polecenia głosowe do sterowania komputerem Mac"},
+                                                 en={"key": "domain", "value": "voice commands for controlling a Mac"},
+                                                 es={"key": "domain", "value": "comandos de voz para controlar un Mac"})]},
 }
 
 
@@ -108,29 +113,108 @@ SAME_ZERA_S = 5        # prawdziwy mikrofon zawsze trochę szumi: tyle samych ze
 PUSTE = Path(__file__).parent / "dziennik" / "ucho"
 PUSTE_ILE = 30        # tyle ostatnich pustych nagrań zostaje na dysku
 
+def _urwany(slowa: str, zaczyna: str = "") -> re.Pattern:
+    """slowa: po nich musi coś paść. zaczyna: to samo, ale tylko od początku zdania: „I want” czeka na resztę, a „the one I want” nie."""
+    return re.compile(r"(?:[\u2014\u2013,:\u2026-]|\.\.\.|(?<![\w'\u2019])(?:" + slowa + r")" + zaczyna + r")\W*$", re.I)
+
+
 # Koniec, po którym zdanie musi mieć dalszy ciąg: pauza (Soniox pisze ją jako \u2014), wielokropek, przecinek,
 # przeciągnięte „yyy” albo przyimek czy spójnik na samym końcu. „To”, „ten”, „nie” celowo tu nie ma: „zamknij to” to całość.
-URWANE = re.compile(r"(?:[\u2014\u2013,:\u2026-]|\.\.\.|(?<![\w'\u2019])(?:y+|e{2,}|m{2,}|hm+|yhm|i|a|oraz|albo|lub|ani|że|żeby|żebyś|aby|bo|ale|"
-                    r"więc|czyli|do|na|w|we|z|ze|od|dla|o|po|pod|nad|przez|przy|za|u|przed|między|który|która|które))\W*$", re.I)
-
+# Pomyłka w jedną stronę kosztuje sekundę czekania, a w drugą rozcina polecenie na dwa, więc w wątpliwych miejscach czekamy.
+URWANE = wg(
+    pl=_urwany(r"y+|e{2,}|m{2,}|hm+|yhm|i|a|oraz|albo|lub|ani|że|żeby|żebyś|aby|bo|ale|"
+               r"więc|czyli|do|na|w|we|z|ze|od|dla|o|po|pod|nad|przez|przy|za|u|przed|między|który|która|które"),
+    en=_urwany(
+        r"u+h+m*|u+m+|e+r+m*|h+m+|m{2,}|"
+        r"and|or|nor|but|because|cuz|if|unless|until|till|whether|than|although|as|(?<!a )while|the|an|a|my|your|our|their|its|whose|every|very|"
+        # „it's”, „I'll”, „let's”: skrócone „is” i „will” nigdy nie stoją na końcu
+        r"(?:i|you|we|they|he|she|it|that|there|here|what|where|who|how|when|let)['\u2019](?:m|re|ve|ll|d|s)|gonna|gotta|"
+        # przyimki: ten sam przyimek bywa też całym końcem („what's this for”, „turn it on”), i to rozpoznaje MIMO_TO_CALE
+        r"to|of|with|from|for|at|in|on|by|about|into|onto|near|against|between|without|"
+        r"(?:turn|switch|shut)\W+off|(?:look|set|bring|pull|pick|open)\W+up|(?:fill|find|figure|check|print|send|try)\W+out|(?:write|note|jot|take)\W+down|"
+        r"hover\W+over|(?:go|look|scroll|search|read|flip)\W+through|"
+        r"(?:something|anything|stuff|things?|looks?|sounds?|feels?|it['\u2019]s|just)\W+like|"
+        r"(?:and|but)\W+(?:then|also|just)|(?:play|add|find)\W+some|(?:a|the|my)\W+new|called|named|titled|saying|"
+        r"(?:the\W+\w+|ones?)\W+(?:that|which|who|where)|(?:tell|text|remind)\W+\w+\W+that|(?:remind|tell|notify|ping|warn|wake|alert|let)\W+(?:\w+\W+){1,2}when|remind\W+me|"
+        r"(?:if|when|because|before|after|until|till|while|unless|that|whether|since|once)\W+(?:i|you|we|they|he|she|it)|"
+        r"(?<!, )(?:can|could|would|will|do|did|should|have)\W+(?:i|you|we|they)(?:\W+(?:please|just|also|maybe))*|(?:is|are)\W+there",
+        r"|(?:^|[.!?;,]\s|\b(?:and|but|so|now|well|ok|okay|then|hey|because)\W)\W*"
+        r"(?:so|(?:i|we)(?:\W+(?:want|need|mean|think)|(?:['\u2019]d|\W+would)\W+like)(?:\W+you)?|(?:what|where|who|how|when|why)\W+(?:is|are|was|were|does|if|many))"),
+    es=_urwany(
+        r"e{2,}h*|eh+m*|e+m+|m{2,}|h+m+|a+m+|este{2,}|"
+        r"y|e|o|u|ni|que|pero|sino|porque|aunque|mientras|si|cuando|donde|como|quien(?:es)?|(?:el|la|lo|los|las)\W+cual(?:es)?|seg[uú]n|excepto|salvo|incluso|"
+        r"a|al|de|del|en|con|sin|por|para|sobre|entre|hasta|desde|hacia|contra|tras|ante|durante|mediante|"
+        r"el|la|los|las|lo|un|una|unos|unas|mi|mis|tu|tus|su|sus|(?:nuestr|vuestr|cuy)[oa]s?|"
+        # zaimek przed czasownikiem i formy skrócone przed rzeczownikiem („buen”, „algún”, „un nuevo”) nigdy nie stoją na końcu
+        r"me|te|se|le|les|nos|os|he|ha|hemos|han|alg[uú]n|ning[uú]n|buen|gran|primer|tercer|cualquier|cada|muy|tan|un\W+nuevo|"
+        r"o\W+sea|es\W+decir|y\W+(?:luego|despu[eé]s|entonces|tambi[eé]n|adem[aá]s|pues)|"
+        r"una?\W+(?:\w+\W+)+?(?:llamad|titulad)[oa]|que\W+(?:diga|se\W+llame)",
+        r"|(?:^|[.!?;,]\s|\b(?:y|pero|pues|bueno|ahora|entonces|oye|vale|ok|luego|tambi[eé]n)\W)\W*"
+        r"(?:pues|si\W+(?:no|es|hay|est[aá])|(?:(?:me|nos|lo|la)\W+)?(?:puedes?|pod[eé]s|podr[ií]as?|quieres|quer[eé]s)(?:\W+por\W+favor)?|me\W+gustar[ií]a|quisiera|quiero|necesito|"
+        r"(?:qu[eé]|d[oó]nde|c[oó]mo|cu[aá]ndo)\W+(?:puedo|podemos|debo|tengo))"))
 
 # krótki pomruk Soniox zapisuje czasem japońskim znakiem: tekst bez jednej łacińskiej litery i bez cyfry to nie słowa do Sowy
 OBCY_ALFABET = re.compile(r"[^0-9A-Za-zÀ-ɏ]+")
 IMIE_ANI = re.compile(r"\w\W+Ani\W*$")  # „Napisz do Ani.” to całe zdanie; spójnik w środku zdania Soniox pisze małą literą
 
+# Po angielsku przyimek stoi na końcu, gdy to, czego dotyczy, padło wcześniej: w pytaniu („who is it from”) albo w zdaniu z „which” („the one I'm looking at”).
+_ZDANIE = r"[^.!?;]*\b"   # tylko w tym samym zdaniu
+_KTO = r"\bwho(?!(?:['\u2019]s|\W+is)\W+\w+ing\b|\W+(?:can|could|will|wants?|has|sent|wrote)\b)"   # „who's working on…” pyta, kto, a nie nad czym
+_KTORY = (r"\b(?:the|this|that|these|those|my|your|our|all|ones?|(?:every|any|some)\w+)\b(?:\W+(?!(?:and|but|or|so|then|if|because|to)\b)\w+){0,3}?\W+"
+          r"(?:(?:that|which|who|whom)\W+)?(?:i|you|we|they|he|she|it)\b")
+_JEST = r"(?:['\u2019](?:m|re|s)|\W+(?:am|is|are|was|were))(?:\W+(?:just|still|already|now))?"
+_Z_PRZYIMKIEM = (   # czasowniki, które same niosą swój przyimek
+    r"(?:look(?:ed|ing)?\W+(?:at|for|into)|listen(?:ed|ing)?\W+to|(?:talk(?:ed|ing)|spoke|speaking)\W+(?:to|about|with)|thinking\W+(?:of|about)|work(?:ed|ing)\W+(?:on|with|for|at)|"
+    r"wait(?:ed|ing)\W+(?:for|on)|ask(?:ed|ing)\W+(?:for|about)|search(?:ed|ing)\W+for|(?:come|comes|coming|came)\W+(?:from|with)|point(?:ed|ing)\W+(?:at|to)|click(?:ed|ing)\W+on|"
+    r"(?:connected|linked|attached|belongs?|referring|replied|replying|subscribed|set|addressed|goes|up)\W+to|made\W+(?:of|by|from|with)|(?:written|sung|sorted|sent)\W+by|"
+    r"(?:interested|logged|signed)\W+in|told\W+\w+\W+about)")
+MIMO_TO_CALE = wg(
+    pl=IMIE_ANI,
+    en=re.compile(
+        r"(?:(?-i:\w A)|\b(?:mm|uh|um)\W?h(?:m+|uh)|"   # „option A”, „mm-hmm”
+        rf"(?:{_KTORY}|{_KTO}|\b(?:what|which|where|whom))\b{_ZDANIE}{_Z_PRZYIMKIEM}|"
+        rf"{_KTORY}(?:{_JEST}\W+(?:in|on|at|from|with|about|by|for)|{_ZDANIE}(?:it|this|that|them)\W+(?:to|with|from|in|on|for|by))|"
+        rf"(?:{_KTO}|\b(?:what(?!\W+time\b)|which|where|whom))\b{_ZDANIE}(?:(?:it|this|that|them)\W+(?:to|with|from|at|by|about|for)|it\W+on)|"
+        rf"{_KTO}{_ZDANIE}(?:from|by|with|for|about)|{_KTO}{_ZDANIE}(?:send|sent|write|give|gave|forward|show|read){_ZDANIE}to|"
+        rf"\bwhere\b{_ZDANIE}(?:from|at)|\bwhat\W+time\b{_ZDANIE}at|\bwhat\W+for|"
+        rf"\b(?:what|which)\W+(?!(?:time|weather)\b)\w+\W+(?:is|are|was|were|am|did|does|do|should|can)\W+(?:i|you|we|they|he|she|it|this|that|these|those|the|my)\b(?:\W+\w+){{0,3}}\W+(?:in|on|at)|"
+        # bez „in” i „on”: „what's this in Spanish”, „what's that on my screen” dopiero się zaczynają
+        rf"\b(?:what|where)(?:['\u2019]s|\W+(?:is|are|was|were))\W+(?:this|that|it|these|those)\b(?:\W+\w+){{0,2}}\W+(?:for|about|from|of|by|with)|"
+        rf"\bwhat(?:['\u2019]s|\W+(?:is|are|was|were))\W+(?:the|my|his|her|their)\b{_ZDANIE}about|\b(?:what|who|how)\b{_ZDANIE}(?:like|called|named)|"
+        # „on” i „in” jako część czasownika: „turn it on”, „log in”
+        r"\b(?:turn|switch)\w*\W+(?!on\b)(?:\w+\W+){1,5}on|\b(?:leave|keep)\W+(?:it|this|that|them|(?:the|my)\W+\w+)\W+on|"
+        r"\b(?:put|play|have|with)\W+(?:(?:some|the|my)\W+)?(?:\w+\W+)?(?:music|radio|tv|news|song|podcast|movie|captions|subtitles|lights?|something|screen|sound)\W+on|"
+        r"\b(?:go|going|carry|move|hold|hang|come|log|later|and\W+so|from\W+now|it['\u2019]s|it\W+is|is\W+it|they['\u2019]re|are\W+they)\W+on|"
+        r"\b(?:log|logged|sign|signed|zoom|check|plug|tune|come)(?:\W+(?:me|us|it|back))*\W+in|\b(?:type|fill|key)\W+(?:it|this|that|them)\W+in|"
+        r"\b(?:stop|swing|drop|come|close)\W+by|\bto\W+(?:start|begin)\W+with|"
+        r"\byou\W+(?:don['\u2019]?t|do\W+not|didn['\u2019]?t)\W+(?:have|need)\W+to|\bif\W+you(?:['\u2019]d)?\W+(?:want|need|have|like)\W+to|\bi(?:['\u2019]d|\W+would)\W+love\W+to|\bwhat\W+else\W+is\W+there)\W*$", re.I),
+    # Po hiszpańsku przyimek na końcu nie stoi nigdy. Zostają słowa, które bez akcentu wyglądają jak spójnik, i te, które znaczą dwie rzeczy: samo „para” to „stop”.
+    es=re.compile(
+        r"(?:(?-i:\w [AEIOUY])|[,.]\s*¿?eh\?|(?:^|[¿.!?,;]\s*)(?:(?:y|por|para|con|de|en|a|desde|hasta|el)\W+)?(?:que|como|cuando|donde|quien(?:es)?|cual(?:es)?|tu)\?|"
+        rf"(?:^\W*(?:(?:no|ya|s[ií]|oye|eh|hey|ey|vale|bueno|ok|basta|stop|por\W+favor|{WOLACZ})\W+)*|¡\s*)para(?:\W+para)*|\bpara!|"
+        r"\bde\W+vez\W+en\W+cuando|\b(?:tal|cada)\W+cual|\ben\W+contra|\b(?:el|del|al|un|este|ese)\W+sobre|\b(?:la|solo|sólo|cada|dame|elige|queda|ni)\W+una|"
+        r"\b(?:el|la|los|las|lo|del|al)\W+[nv]uestr[oa]s?|\b(?:claro|creo|supongo|parece|espero)\W+que\W+si|\b(?:eso|ahora|yo)\W+si|\blo\W+se|"
+        r"\bno\W+s[eé]\W+(?:que|como|cuando|donde|quien|cual))\W*$", re.I))
 
-NIE_DOTARL = "(dalszy ciąg nie dotarł)"   # dopisek do zdania, którego reszta przepadła razem z połączeniem
+
+NIE_DOTARL = t("(dalszy ciąg nie dotarł)")   # dopisek do zdania, którego reszta przepadła razem z połączeniem
 
 
 def urwane(tekst: str) -> bool:
-    return bool(URWANE.search(tekst.strip())) and not IMIE_ANI.search(tekst)
+    return bool(URWANE.search(tekst.strip())) and not MIMO_TO_CALE.search(tekst)
+
+
+# „y” to po polsku odgłos namysłu, a po hiszpańsku „i”: tam ma zostać
+WYPELNIACZ = wg(pl=r"y+|e{2,}|m{2,}|hm+|yhm", en=r"u+h+m*|u+m+|e+r+m*|m{2,}|h+m+", es=r"e{2,}h*|eh+m*|e+m+|m{2,}|h+m+|a+m+|este{2,}")
 
 
 def sklej(poczatek: str, ciag: str) -> str:
     """Zdanie rozcięte pauzą z powrotem w jedno: bez znaku urwania i przeciągniętego „yyy” w środku."""
     if not poczatek or not ciag:
         return poczatek or ciag
-    poczatek = re.sub(r"(?:[\s.,:\u2014\u2013\u2026-]|\b(?:y+|e{2,}|m{2,}|hm+|yhm)\b)+$", "", poczatek, flags=re.I)
+    if J != "pl" and urwane(poczatek):   # „Can you open the?”: znak zapytania Soniox stawia tam już po pierwszej połowie
+        poczatek = poczatek.rstrip("? ")
+    poczatek = re.sub(rf"(?:[\s.,:\u2014\u2013\u2026-]|\b(?:{WYPELNIACZ})\b)+$", "", poczatek, flags=re.I)
     pierwsze = ciag.split()[0].strip(".,").lower()
     if poczatek.lower().split()[-1:] == [pierwsze]:  # „wpisz prompta do, yyy.” i „Do Claude'a”: jedno „do” wystarczy
         ciag = ciag.split(maxsplit=1)[1] if len(ciag.split()) > 1 else ""
@@ -140,8 +224,12 @@ def sklej(poczatek: str, ciag: str) -> str:
 
 
 # słowa, które Soniox pisze wielką literą tylko dlatego, że zaczął od nich nowy kawałek
-MALE = {"i", "a", "do", "na", "w", "we", "z", "ze", "od", "dla", "o", "po", "pod", "nad", "przez", "przy", "za", "oraz", "że",
-        "żeby", "żebyś", "żebym", "ale", "bo", "czyli", "albo", "lub", "to", "który", "która", "które"}
+MALE = wg(pl={"i", "a", "do", "na", "w", "we", "z", "ze", "od", "dla", "o", "po", "pod", "nad", "przez", "przy", "za", "oraz", "że",
+              "żeby", "żebyś", "żebym", "ale", "bo", "czyli", "albo", "lub", "to", "który", "która", "które"},
+          en={"and", "or", "but", "because", "if", "when", "then", "so", "that", "which", "who", "than", "as", "to", "of", "with", "from", "for", "at", "in", "on", "by", "about", "into",
+              "the", "a", "an", "my", "it", "this"},
+          es={"y", "e", "o", "u", "ni", "que", "pero", "porque", "si", "cuando", "como", "donde", "a", "al", "de", "del", "en", "con", "sin", "por", "para", "sobre", "entre", "hasta", "desde",
+              "el", "la", "los", "las", "lo", "un", "una", "mi", "tu", "su", "me", "te", "se", "le"})
 
 
 def serwer() -> tuple[str, str]:
@@ -262,7 +350,7 @@ class BrakSieci(Exception):
 def czemu(blad: BaseException) -> str:
     """Co jest nie tak, słowami. Kod przychodzi w wiadomości („402 …”) albo, gdy Soniox odmawia już przy łączeniu, w odpowiedzi serwera."""
     kod = str(getattr(getattr(blad, "response", None), "status_code", "") or str(blad)[:3])
-    return {"402": "na koncie Soniox skończyły się środki", "401": "Soniox nie przyjmuje mojego klucza"}.get(kod, "brak połączenia z rozpoznawaniem mowy")
+    return {"402": t("na koncie Soniox skończyły się środki"), "401": t("Soniox nie przyjmuje mojego klucza")}.get(kod, t("brak połączenia z rozpoznawaniem mowy"))
 
 
 class Rozpoznawanie:
@@ -544,7 +632,7 @@ def przetwarzaj(nastepny_blok, wyjscie, wyciszenie_do, rozp: Rozpoznawanie, cisz
         rms = float(np.sqrt(np.mean(blok ** 2)))
         zera = 0 if rms else zera + 1
         if zera == round(SAME_ZERA_S / BLOK_S):
-            wyjscie.put(("blad", "Mikrofon oddaje samą ciszę, więc nic nie słyszę: zamknięta klapa, wyciszone słuchawki albo brak zgody na mikrofon."))
+            wyjscie.put(("blad", t("Mikrofon oddaje samą ciszę, więc nic nie słyszę: zamknięta klapa, wyciszone słuchawki albo brak zgody na mikrofon.")))
         if strojenie is not None:
             prog_mowy, nad_szumem, cisza_konca_s = strojenie[:]
             dluzej = cisza_konca_s - CISZA_KONCA_S
@@ -625,7 +713,7 @@ def przetwarzaj(nastepny_blok, wyjscie, wyciszenie_do, rozp: Rozpoznawanie, cisz
                 if poczatek:
                     oddaj(poczatek + f" {NIE_DOTARL}" * przepadlo, do)
                 if przepadlo or not poczatek:
-                    wyjscie.put(("blad", f"Nie usłyszałam: {czemu(blad)}."))
+                    wyjscie.put(("blad", t("Nie usłyszałam: {powod}.", powod=czemu(blad))))
                 strumien, glosnych, odpoczynek = None, 0, int(PRZERWA_PO_BLEDZIE_S / BLOK_S)
                 przed.clear()
             continue

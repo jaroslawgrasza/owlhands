@@ -1,0 +1,558 @@
+{
+ "na podstawie samego obrazu": {
+  "en": "going by the picture alone",
+  "es": "solo a partir de la imagen"
+ },
+ "w programie {program}": {
+  "en": "in {program}",
+  "es": "en {program}"
+ },
+ "{gdzie} („{tytul}”)": {
+  "en": "{gdzie} (“{tytul}”)",
+  "es": "{gdzie} («{tytul}»)"
+ },
+ "Pozwolić agentowi wysłać {gdzie}: „{tresc}”?": {
+  "en": "Let the agent send this {gdzie}: “{tresc}”?",
+  "es": "¿Permitir al agente enviar esto {gdzie}: «{tresc}»?"
+ },
+ "Pozwolić agentowi wysłać {gdzie}?": {
+  "en": "Let the agent send this {gdzie}?",
+  "es": "¿Permitir al agente enviar esto {gdzie}?"
+ },
+ "Pozwolić agentowi na krok „{krok}” {gdzie}?": {
+  "en": "Let the agent do “{krok}” {gdzie}?",
+  "es": "¿Permitir al agente dar el paso «{krok}» {gdzie}?"
+ },
+ "Pozwolić agentowi zamknąć program {program}?": {
+  "en": "Let the agent close {program}?",
+  "es": "¿Permitir al agente cerrar la app {program}?"
+ },
+ "Pozwolić agentowi zamknąć okno {gdzie}?": {
+  "en": "Let the agent close the window {gdzie}?",
+  "es": "¿Permitir al agente cerrar la ventana {gdzie}?"
+ },
+ "Pozwolić agentowi zamknąć okno „{okno}” w programie {program}?": {
+  "en": "Let the agent close the window “{okno}” in {program}?",
+  "es": "¿Permitir al agente cerrar la ventana «{okno}» en {program}?"
+ },
+ "Pozwolić agentowi kliknąć „{co}” {gdzie}?": {
+  "en": "Let the agent click “{co}” {gdzie}?",
+  "es": "¿Permitir al agente hacer clic en «{co}» {gdzie}?"
+ },
+ "Pozwolić agentowi zmienić ustawienie „{co}”?": {
+  "en": "Let the agent change the “{co}” setting?",
+  "es": "¿Permitir al agente cambiar el ajuste «{co}»?"
+ },
+ "Pozwolić agentowi otworzyć „{co}” {gdzie}?": {
+  "en": "Let the agent open “{co}” {gdzie}?",
+  "es": "¿Permitir al agente abrir «{co}» {gdzie}?"
+ },
+ "{program} nie mówi agentowi, co jest pod kursorem. Pozwolić mu klikać tam {jak}?": {
+  "en": "{program} doesn’t tell the agent what’s under the pointer. Let it click there, {jak}?",
+  "es": "{program} no dice qué hay bajo el cursor. ¿Permitir al agente hacer clic ahí, {jak}?"
+ },
+ "Pozwolić agentowi usunąć zaznaczoną rzecz {gdzie}?": {
+  "en": "Let the agent delete the selected item {gdzie}?",
+  "es": "¿Permitir al agente eliminar lo seleccionado {gdzie}?"
+ },
+ "Pozwolić agentowi otworzyć zaznaczoną rzecz {gdzie}?": {
+  "en": "Let the agent open the selected item {gdzie}?",
+  "es": "¿Permitir al agente abrir lo seleccionado {gdzie}?"
+ },
+ "Pozwolić agentowi usunąć „{co}” {gdzie}?": {
+  "en": "Let the agent delete “{co}” {gdzie}?",
+  "es": "¿Permitir al agente eliminar «{co}» {gdzie}?"
+ },
+ "Pozwolić agentowi przenieść „{co}” do „{dokad}” {gdzie}?": {
+  "en": "Let the agent move “{co}” to “{dokad}” {gdzie}?",
+  "es": "¿Permitir al agente mover «{co}» a «{dokad}» {gdzie}?"
+ },
+ "Pozwolić agentowi przenieść „{co}” {gdzie}?": {
+  "en": "Let the agent move “{co}” {gdzie}?",
+  "es": "¿Permitir al agente mover «{co}» {gdzie}?"
+ },
+ "Pozwolić agentowi nacisnąć Enter {gdzie}?": {
+  "en": "Let the agent press Enter {gdzie}?",
+  "es": "¿Permitir al agente pulsar Enter {gdzie}?"
+ },
+ "Pozwolić agentowi nacisnąć przycisk bez nazwy {gdzie}?": {
+  "en": "Let the agent press an unnamed button {gdzie}?",
+  "es": "¿Permitir al agente pulsar un botón sin nombre {gdzie}?"
+ },
+ "tę rzecz": {
+  "en": "this item",
+  "es": "este elemento"
+ },
+ "ten przycisk": {
+  "en": "this button",
+  "es": "este botón"
+ },
+ "tę stronę": {
+  "en": "this site",
+  "es": "este sitio"
+ },
+ "Otwieram {co}": {
+  "en": "Opening {co}",
+  "es": "Abro {co}"
+ },
+ "Otwieram „{co}”": {
+  "en": "Opening “{co}”",
+  "es": "Abro «{co}»"
+ },
+ "Otwieram": {
+  "en": "Opening",
+  "es": "Abro"
+ },
+ "Oddaję Ci okno": {
+  "en": "Handing you the window",
+  "es": "Te dejo la ventana"
+ },
+ "Zamykam okno {program}": {
+  "en": "Closing the {program} window",
+  "es": "Cierro la ventana de {program}"
+ },
+ "Czekam, aż wyjdziesz z okna": {
+  "en": "Waiting for you to leave the window",
+  "es": "Espero a que salgas de la ventana"
+ },
+ "Piszę „{tekst}”": {
+  "en": "Typing “{tekst}”",
+  "es": "Escribo «{tekst}»"
+ },
+ "Naciskam {klawisze}": {
+  "en": "Pressing {klawisze}",
+  "es": "Pulso {klawisze}"
+ },
+ "Menu {droga}": {
+  "en": "Menu {droga}",
+  "es": "Menú {droga}"
+ },
+ "Przewijam": {
+  "en": "Scrolling",
+  "es": "Me desplazo"
+ },
+ "Klikam „{co}”": {
+  "en": "Clicking “{co}”",
+  "es": "Hago clic en «{co}»"
+ },
+ "Klikam": {
+  "en": "Clicking",
+  "es": "Hago clic"
+ },
+ "Prawy klik „{co}”": {
+  "en": "Right-clicking “{co}”",
+  "es": "Clic derecho en «{co}»"
+ },
+ "Prawy klik": {
+  "en": "Right-clicking",
+  "es": "Clic derecho"
+ },
+ "Przeciągam „{co}”": {
+  "en": "Dragging “{co}”",
+  "es": "Arrastro «{co}»"
+ },
+ "Przeciągam": {
+  "en": "Dragging",
+  "es": "Arrastro"
+ },
+ "Klikam dwa razy „{co}”": {
+  "en": "Double-clicking “{co}”",
+  "es": "Hago doble clic en «{co}»"
+ },
+ "Zaznaczam „{co}”": {
+  "en": "Selecting “{co}”",
+  "es": "Selecciono «{co}»"
+ },
+ "Wybieram „{co}”": {
+  "en": "Choosing “{co}”",
+  "es": "Elijo «{co}»"
+ },
+ "Zmieniam na „{co}”": {
+  "en": "Changing it to “{co}”",
+  "es": "Lo cambio por «{co}»"
+ },
+ "Usuwam „{co}”": {
+  "en": "Deleting “{co}”",
+  "es": "Borro «{co}»"
+ },
+ "Włączam „{co}”": {
+  "en": "Turning on “{co}”",
+  "es": "Activo «{co}»"
+ },
+ "Wyłączam „{co}”": {
+  "en": "Turning off “{co}”",
+  "es": "Desactivo «{co}»"
+ },
+ "Otwieram nową kartę.": {
+  "en": "Opening a new tab.",
+  "es": "Abro una pestaña nueva."
+ },
+ "Przechodzę do następnej karty.": {
+  "en": "Going to the next tab.",
+  "es": "Paso a la pestaña siguiente."
+ },
+ "Wracam do poprzedniej karty.": {
+  "en": "Going back to the previous tab.",
+  "es": "Vuelvo a la pestaña anterior."
+ },
+ "Zaznaczam adres.": {
+  "en": "Selecting the address.",
+  "es": "Selecciono la dirección."
+ },
+ "Otwieram wyszukiwanie.": {
+  "en": "Opening search.",
+  "es": "Abro la búsqueda."
+ },
+ "Szukam dalej.": {
+  "en": "Finding the next one.",
+  "es": "Busco el siguiente."
+ },
+ "Szukam wstecz.": {
+  "en": "Finding the previous one.",
+  "es": "Busco el anterior."
+ },
+ "Wracam do poprzedniej strony.": {
+  "en": "Going back a page.",
+  "es": "Vuelvo a la página anterior."
+ },
+ "Przechodzę dalej.": {
+  "en": "Going forward a page.",
+  "es": "Voy a la página siguiente."
+ },
+ "Powiększam stronę.": {
+  "en": "Zooming in.",
+  "es": "Amplío la página."
+ },
+ "Pomniejszam stronę.": {
+  "en": "Zooming out.",
+  "es": "Reduzco la página."
+ },
+ "Przywracam skalę strony.": {
+  "en": "Resetting the zoom.",
+  "es": "Restablezco el zoom."
+ },
+ "Przewijam na początek.": {
+  "en": "Scrolling to the top.",
+  "es": "Subo al principio."
+ },
+ "Przewijam na dół.": {
+  "en": "Scrolling to the bottom.",
+  "es": "Bajo hasta el final."
+ },
+ "Szukam na stronie.": {
+  "en": "Searching the page.",
+  "es": "Busco en la página."
+ },
+ "Ustawiam {a} i {b} obok siebie.": {
+  "en": "Putting {a} and {b} side by side.",
+  "es": "Pongo {a} y {b} lado a lado."
+ },
+ "Ustawiam okno {a}.": {
+  "en": "Arranging the {a} window.",
+  "es": "Coloco la ventana de {a}."
+ },
+ "Wybieram pole wyszukiwania": {
+  "en": "Selecting the search field",
+  "es": "Elijo el campo de búsqueda"
+ },
+ "Pozwolić agentowi użyć narzędzia {narzedzie}?": {
+  "en": "Let the agent use the {narzedzie} tool?",
+  "es": "¿Permitir al agente usar la herramienta {narzedzie}?"
+ },
+ "Skończyłam. Zapytaj mnie o szczegóły.": {
+  "en": "I’m done. Ask me for the details.",
+  "es": "He terminado. Pídeme los detalles."
+ },
+ "{polecenie} (skrócone)": {
+  "en": "{polecenie} (shortened)",
+  "es": "{polecenie} (abreviado)"
+ },
+ "{polecenie} w folderze {folder}": {
+  "en": "{polecenie} in the {folder} folder",
+  "es": "{polecenie} en la carpeta {folder}"
+ },
+ "Pozwolić agentowi zapisać plik „{plik}”?": {
+  "en": "Let the agent save the file “{plik}”?",
+  "es": "¿Permitir al agente guardar el archivo «{plik}»?"
+ },
+ "Agent czytał Twoje pliki. Pozwolić mu wejść na {strona}?": {
+  "en": "The agent has read your files. Let it open {strona}?",
+  "es": "El agente ha leído tus archivos. ¿Permitirle entrar en {strona}?"
+ },
+ "Agent czytał Twoje okna. Pozwolić mu wejść na {strona}?": {
+  "en": "The agent has read your windows. Let it open {strona}?",
+  "es": "El agente ha leído tus ventanas. ¿Permitirle entrar en {strona}?"
+ },
+ "Pozwolić agentowi na ten krok na stronie: {krok}?": {
+  "en": "Let the agent do this on the page: {krok}?",
+  "es": "¿Permitir al agente hacer esto en la página: {krok}?"
+ },
+ "Szukam „{co}”": {
+  "en": "Searching for “{co}”",
+  "es": "Busco «{co}»"
+ },
+ "Pozwolić agentowi zmieniać pliki w {folder}? Zaczyna od „{plik}”.": {
+  "en": "Let the agent change files in {folder}? It starts with “{plik}”.",
+  "es": "¿Permitir al agente cambiar archivos en {folder}? Empieza por «{plik}»."
+ },
+ "Pozwolić agentowi na polecenie (łączy się z {serwery}): {polecenie}": {
+  "en": "Let the agent run this command (it connects to {serwery})? {polecenie}",
+  "es": "¿Permitir al agente ejecutar este comando (se conecta a {serwery})? {polecenie}"
+ },
+ "Pozwolić agentowi na polecenie: {polecenie}": {
+  "en": "Let the agent run this command? {polecenie}",
+  "es": "¿Permitir al agente ejecutar este comando? {polecenie}"
+ },
+ "Pozwolić agentowi połączyć się z {adres}?": {
+  "en": "Let the agent connect to {adres}?",
+  "es": "¿Permitir al agente conectarse a {adres}?"
+ },
+ "Pozwolić agentowi połączyć się z internetem?": {
+  "en": "Let the agent connect to the internet?",
+  "es": "¿Permitir al agente conectarse a internet?"
+ },
+ "Pozwolić agentowi wysłać plik na stronę?": {
+  "en": "Let the agent upload a file to the site?",
+  "es": "¿Permitir al agente subir un archivo al sitio?"
+ },
+ "Pozwolić agentowi kliknąć „{co}” na stronie?": {
+  "en": "Let the agent click “{co}” on the page?",
+  "es": "¿Permitir al agente hacer clic en «{co}» en la página?"
+ },
+ "Pozwolić agentowi wysłać formularz („{pole}”)?": {
+  "en": "Let the agent submit the form (“{pole}”)?",
+  "es": "¿Permitir al agente enviar el formulario («{pole}»)?"
+ },
+ "Czytam {co}": {
+  "en": "Reading {co}",
+  "es": "Leo {co}"
+ },
+ "Czytam stronę": {
+  "en": "Reading the page",
+  "es": "Leo la página"
+ },
+ "Przeglądam stronę": {
+  "en": "Looking through the page",
+  "es": "Reviso la página"
+ },
+ "Piszę {plik}": {
+  "en": "Writing {plik}",
+  "es": "Escribo {plik}"
+ },
+ "Poprawiam {plik}": {
+  "en": "Editing {plik}",
+  "es": "Corrijo {plik}"
+ },
+ "Przeglądam pliki": {
+  "en": "Looking through files",
+  "es": "Reviso archivos"
+ },
+ "Pracuję w terminalu": {
+  "en": "Working in the terminal",
+  "es": "Trabajo en Terminal"
+ },
+ "Oglądam {program}": {
+  "en": "Looking at {program}",
+  "es": "Miro {program}"
+ },
+ "Wpisuję tekst": {
+  "en": "Typing text",
+  "es": "Escribo texto"
+ },
+ "Wypełniam formularz": {
+  "en": "Filling out the form",
+  "es": "Relleno el formulario"
+ },
+ "Naciskam klawisz": {
+  "en": "Pressing a key",
+  "es": "Pulso una tecla"
+ },
+ "Wybieram z listy": {
+  "en": "Choosing from a list",
+  "es": "Elijo de una lista"
+ },
+ "Oglądam stronę": {
+  "en": "Looking at the page",
+  "es": "Miro la página"
+ },
+ "Czekam na stronę": {
+  "en": "Waiting for the page",
+  "es": "Espero a la página"
+ },
+ "Wracam na poprzednią stronę": {
+  "en": "Going back a page",
+  "es": "Vuelvo a la página anterior"
+ },
+ "Zmieniam kartę": {
+  "en": "Switching tabs",
+  "es": "Cambio de pestaña"
+ },
+ "Zmieniam rozmiar okna": {
+  "en": "Resizing the window",
+  "es": "Cambio el tamaño de la ventana"
+ },
+ "Zamykam stronę": {
+  "en": "Closing the page",
+  "es": "Cierro la página"
+ },
+ "Wysyłam plik": {
+  "en": "Uploading a file",
+  "es": "Subo un archivo"
+ },
+ "zadanie": {
+  "en": "task",
+  "es": "tarea"
+ },
+ "Niczego nie znalazłam.": {
+  "en": "I didn’t find anything.",
+  "es": "No he encontrado nada."
+ },
+ "Skończyłam, wynik jest w pliku.": {
+  "en": "I’m done. The result is in a file.",
+  "es": "He terminado. El resultado está en un archivo."
+ },
+ "Skończyłam, ale nie zapisałam, co z tego wyszło.": {
+  "en": "I’m done, but I didn’t write down the result.",
+  "es": "He terminado, pero no he anotado el resultado."
+ },
+ "Nie dokończyłam: {czemu}.": {
+  "en": "I didn’t finish: {czemu}.",
+  "es": "No he terminado: {czemu}."
+ },
+ "Nie zdążyłam w wyznaczonym czasie.": {
+  "en": "I ran out of time.",
+  "es": "Se me ha acabado el tiempo."
+ },
+ "coś poszło nie tak": {
+  "en": "something went wrong",
+  "es": "algo ha salido mal"
+ },
+ "praca wymagała za wielu kroków": {
+  "en": "it took too many steps",
+  "es": "hacían falta demasiados pasos"
+ },
+ "skończył się limit Claude'a": {
+  "en": "you’ve hit your Claude limit",
+  "es": "has llegado al límite de Claude"
+ },
+ "silnik agenta się nie uruchomił": {
+  "en": "the agent’s engine didn’t start",
+  "es": "el motor del agente no ha arrancado"
+ },
+ "silnik agenta padł": {
+  "en": "the agent’s engine crashed",
+  "es": "el motor del agente se ha caído"
+ },
+ "Claude jest przeciążony": {
+  "en": "Claude is overloaded",
+  "es": "Claude está saturado"
+ },
+ "nie ma połączenia z internetem": {
+  "en": "there’s no internet connection",
+  "es": "no hay conexión a internet"
+ },
+ "Ten agent już zakończył pracę. Zleć to jako nowe zadanie.": {
+  "en": "That agent has already finished. Start this as a new task.",
+  "es": "Ese agente ya ha terminado. Pídelo como una tarea nueva."
+ },
+ "Nie dokończyłam, bo w trakcie się wyłączyłam.": {
+  "en": "I didn’t finish because I shut down partway through.",
+  "es": "No he terminado porque me he apagado antes de tiempo."
+ },
+ "Program agentów padł w trakcie pracy.": {
+  "en": "The agents’ program crashed partway through.",
+  "es": "El programa de los agentes se ha cerrado de golpe."
+ },
+ "Nie zaczęłam, bo „{agent}” nie doszło do końca.": {
+  "en": "I didn’t start because “{agent}” didn’t finish.",
+  "es": "No he empezado porque «{agent}» no ha terminado."
+ },
+ "Czytam sesję „{sesja}”": {
+  "en": "Reading session “{sesja}”",
+  "es": "Leo la sesión «{sesja}»"
+ },
+ "Otwieram sesję „{sesja}”": {
+  "en": "Opening session “{sesja}”",
+  "es": "Abro la sesión «{sesja}»"
+ },
+ "Zaczynam nową sesję w „{folder}”": {
+  "en": "Starting a new session in “{folder}”",
+  "es": "Empiezo una sesión nueva en «{folder}»"
+ },
+ "Zaczynam nową sesję": {
+  "en": "Starting a new session",
+  "es": "Empiezo una sesión nueva"
+ },
+ "Napisać do sesji „{sesja}”?": {
+  "en": "Write to session “{sesja}”?",
+  "es": "¿Escribo a la sesión «{sesja}»?"
+ },
+ "Zacząć nową sesję w folderze {folder}?": {
+  "en": "Start a new session in the {folder} folder?",
+  "es": "¿Empiezo una sesión nueva en la carpeta {folder}?"
+ },
+ "Zacząć nową sesję?": {
+  "en": "Start a new session?",
+  "es": "¿Empiezo una sesión nueva?"
+ },
+ "{lista} i jeszcze {ile}": {
+  "en": "{lista}, and {ile} more",
+  "es": "{lista} y {ile} más"
+ },
+ "Gdy Cię nie było: {lista}.": {
+  "en": "While you were away: {lista}.",
+  "es": "Mientras no estabas: {lista}."
+ },
+ "Sesje Claude'a: {lista}.": {
+  "en": "Claude sessions: {lista}.",
+  "es": "Sesiones de Claude: {lista}."
+ },
+ "Sesja „{sesja}” stanęła na błędzie.": {
+  "en": "Session “{sesja}” hit an error.",
+  "es": "La sesión «{sesja}» se ha parado por un error."
+ },
+ "Sesja „{sesja}” skończyła.": {
+  "en": "Session “{sesja}” is done.",
+  "es": "La sesión «{sesja}» ha terminado."
+ },
+ "„{sesja}” o coś pyta": {
+  "en": "“{sesja}” has a question",
+  "es": "«{sesja}» tiene una pregunta"
+ },
+ "„{sesja}” czeka na zgodę": {
+  "en": "“{sesja}” needs permission",
+  "es": "«{sesja}» espera tu permiso"
+ },
+ "„{sesja}” stanęła na błędzie": {
+  "en": "“{sesja}” hit an error",
+  "es": "«{sesja}» se ha parado por un error"
+ },
+ "„{sesja}” skończyła": {
+  "en": "“{sesja}” is done",
+  "es": "«{sesja}» ha terminado"
+ },
+ "Sesja „{sesja}” pyta: {tresc}": {
+  "en": "Session “{sesja}” asks: {tresc}",
+  "es": "La sesión «{sesja}» pregunta: {tresc}"
+ },
+ "Sesja „{sesja}” czeka na Twoją odpowiedź.": {
+  "en": "Session “{sesja}” is waiting for your answer.",
+  "es": "La sesión «{sesja}» espera tu respuesta."
+ },
+ "Sesja „{sesja}” prosi o zgodę: {tresc}": {
+  "en": "Session “{sesja}” is asking for permission: {tresc}",
+  "es": "La sesión «{sesja}» pide permiso: {tresc}"
+ },
+ "Sesja „{sesja}” czeka na Twoją zgodę.": {
+  "en": "Session “{sesja}” is waiting for your permission.",
+  "es": "La sesión «{sesja}» espera tu permiso."
+ },
+ "bez tytułu": {
+  "en": "untitled",
+  "es": "sin título"
+ },
+ "czy plan jest dobry?": {
+  "en": "is the plan good?",
+  "es": "¿está bien el plan?"
+ }
+}

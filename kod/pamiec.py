@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from jezyk import J, wg
 from nazwy import norm
 from tajemnice import tajne, ukryj
 
@@ -32,7 +33,7 @@ KOLEJKA, ZDAN = 400, 2000         # najwięcej zadań czekających na naukę i z
 OTWIERANIE_S, CZEKA_MS = 5.0, 300  # przy starcie na zajęty plik czekamy chwilę, a w trakcie pracy prawie wcale
 
 SCHEMAT = """
-create table if not exists drogi(numer integer primary key autoincrement, nazwa text, parametry text, kroki text, miejsca text default '[]', odpowiedz text, aplikacja text, strona text,
+create table if not exists drogi(numer integer primary key autoincrement, nazwa text, parametry text, kroki text, miejsca text default '[]', odpowiedz text, aplikacja text, strona text, jezyk text default 'pl',
                                  lagodna int default 0, stan text default 'probna', udane int default 0, pudla int default 0, powstala real, uzyta real, unique(kroki, aplikacja, strona));
 create table if not exists zdania(droga int, wzor text, odciski text default '[]', ile int default 1, klucz text default '', primary key(droga, wzor));
 create table if not exists fakty(numer integer primary key autoincrement, tekst text, klucz text unique, rodzaj text, powstal real);
@@ -93,8 +94,34 @@ def wzor_zdania(zdanie: str, wartosci: list[str]) -> tuple[str, bool]:
 
 
 # Słowa, które same o nic nie proszą: zgoda, ponaglenie, grzeczność. „Tak, poproszę” znaczy coś tylko jako odpowiedź na pytanie.
-WYPELNIACZE = set("tak nie no ok okej okay dobra dobrze dawaj dalej prosze poprosze jeszcze raz zrob to teraz jasne pewnie mozesz moglabys sowa sowo owlhands hej mi mnie sobie ten ta te tym tego a i w we na z ze do o "
-                  "po dla od go ja je dzieki dziekuje super swietnie juz chce chcialbym chcialabym bym by sie potem wlasnie moze tu tam ej ale oraz albo lub".split())
+WYPELNIACZE = wg(pl=set("tak nie no ok okej okay dobra dobrze dawaj dalej prosze poprosze jeszcze raz zrob to teraz jasne pewnie mozesz moglabys sowa sowo owlhands hej mi mnie sobie ten ta te tym tego a i w we na z ze do o "
+                  "po dla od go ja je dzieki dziekuje super swietnie juz chce chcialbym chcialabym bym by sie potem wlasnie moze tu tam ej ale oraz albo lub".split()),
+                 en=set("yes yeah yep no not don t ok okay alright right sure fine good great cool well so please thanks thank you once again more do it that this these those the a an now go ahead can could would will i me my we us "
+                        "want like d s ll need to in on at with from into for of off by up and or but owlhands owl hey hi just maybe here there then him her them its".split()),
+                 es=set("si no ok okay vale bueno bien claro perfecto genial dale venga listo por favor porfa gracias muchas otra vez mas haz hazlo eso esto este esta ese esa estos estas ahora ya puedes podrias puede podria "
+                        "quiero quisiera necesito me mi te tu se lo la los las le el un una unos unas de del al a en con para y o u e pero que entonces luego tal aqui ahi alli hola oye eh owlhands buho".split()))
+
+# Grzeczność: „could you… for me”, „si puedes”. Wypada z zapisu jeszcze z apostrofami, zanim cokolwiek rozstrzygnie „if” albo „si”.
+_GRZECZNIE = wg(pl="", en=r"for (?:me|us)|if you (?:can|could|would|don['’]?t mind)|when you (?:can|get a chance)|thank you(?: very much| so much)?|thanks(?: a lot)?|real quick|right (?:now|away)",
+                es=r"por favor|si (?:puedes|podés|puede|no te importa|no te molesta|eres tan amable)|cuando puedas|(?:muchas |mil )?gracias|ahora mismo|r[aá]pidamente")
+# Tylko na brzegu zdania albo przed przecinkiem: „open the thank you note” mówi, którą notatkę
+GRZECZNOSC = re.compile(rf"^\W*(?:{_GRZECZNIE})\b|\b(?:{_GRZECZNIE})(?=\W*(?:$|[,.!?;]|please\b|{_GRZECZNIE}))", re.I) if _GRZECZNIE else None
+ROZWIN = wg(pl=(), en=((re.compile(r"\bI['’]d\b", re.I), "I would"), (re.compile(r"\blet['’]s\b", re.I), "lets")), es=())
+# Prośba zamiast rozkazu: „could you open Safari”, „¿puedes abrir Safari?”, „quiero que abras”. Po niej zostaje sam rozkaz.
+PROSI = wg(pl=None, en=re.compile(r"(?:(?:can|could|would|will) you(?: (?:just|maybe|go ahead and))?|i (?:would like|want|need)(?: you)? to|lets|let us|go ahead and|do me a favor and|make sure to) (?=\w)"),
+            es=re.compile(r"(?:(?:me |nos )?(?:puedes|podrias|puede|podria|podes|podrian|pueden)|(?:quiero|quisiera|necesito|me gustaria|querria|gustaria)(?: que)?|vamos a|a ver si puedes|haz el favor de|te importa(?:ria)?) (?=\w)"))
+
+
+def bez_grzecznosci(zdanie: str) -> str:
+    for wzor, na in ROZWIN:
+        zdanie = wzor.sub(na, zdanie)
+    return GRZECZNOSC.sub(" ", zdanie) if GRZECZNOSC else zdanie
+
+
+def wstep_prosby(slowa: list[str]) -> int:
+    """Ile pierwszych słów to tylko „could you” albo „quiero que”. Słowa bez ogonków, małymi literami."""
+    m = PROSI.match(" ".join(slowa)) if PROSI else None
+    return len(m[0].split()) if m else 0
 
 
 def wlasne_slowa(wzor: str) -> list[str]:
@@ -103,33 +130,48 @@ def wlasne_slowa(wzor: str) -> list[str]:
 
 
 # Słowa, które na brzegu zdania o nic nie proszą, i takie, które nic nie znaczą nigdzie. „Nie” celowo poza listą: zmienia sens.
-NA_BRZEGU = set("no i a to tak ale dobra dobrze okej ok okay super spoko jasne wez teraz sluchaj sowa sowo owlhands hej moze po prostu mnie sobie juz".split())
-NIGDZIE = set("mi prosze poprosze yyy yy eee ee hmm mhm uh sie".split())
-WSKAZUJE = set("ten ta te to tego tej tym tych tu tutaj tam".split())   # „zamknij tę kartę”; czy wolno je pominąć, zależy od kroków drogi (odruch.py)
-OTWORZ = {"otworz", "odpal", "uruchom", "daj"}
+NA_BRZEGU = wg(pl=set("no i a to tak ale dobra dobrze okej ok okay super spoko jasne wez teraz sluchaj sowa sowo owlhands hej moze po prostu mnie sobie juz".split()),
+               en=set("ok okay alright right so well now hey hi hello and but then yes yeah yep sure great cool perfect good fine listen look maybe just owlhands owl".split()),
+               es=set("ok okay vale bueno bien pues entonces ahora oye oiga mira hola y pero claro perfecto genial listo dale venga ya si eh owlhands buho".split()))
+NIGDZIE = wg(pl=set("mi prosze poprosze yyy yy eee ee hmm mhm uh sie".split()), en=set("me please um uh uhm er erm hmm mhm the a an".split()), es=set("me porfa porfavor eh em mmm hmm mhm el la los las un una unos unas".split()))
+WSKAZUJE = wg(pl=set("ten ta te to tego tej tym tych tu tutaj tam".split()), en=set("this that these those here there".split()), es=set("este esta esto estos estas ese esa eso esos esas aqui aca ahi alli".split()))   # „zamknij tę kartę”; czy wolno je pominąć, zależy od kroków drogi (odruch.py)
+OTWORZ = wg(pl={"otworz", "odpal", "uruchom", "daj"}, en={"open", "launch"}, es={"abre", "abrir", "abra", "abri", "abras", "abres", "abreme", "abrirme", "lanza", "ejecuta"})
+OTWIERANIE = wg(pl="otworz", en="open", es="abre")
+# Ten sam rozkaz w innej formie: „¿puedes cerrar…?”, „cierre”, „cerrá” to „cierra”
+ROZKAZY = wg(pl={}, en={}, es={forma: r for r, formy in {
+    "cierra": "cerrar cierre cierres cierras cerra cierrame", "busca": "buscar busque busques buscas buscame", "pon": "poner pone ponga pongas pones ponme", "muestra": "mostrar muestre muestres muestras muestrame mostrarme mostra",
+    "ensena": "ensenar ensene ensenes ensenas ensename", "cambia": "cambiar cambie cambies cambias", "sube": "subir suba subas subes subi", "baja": "bajar baje bajes bajas", "pausa": "pausar pause pauses pausas", "crea": "crear cree crees creas creame",
+    "haz": "hacer haga hagas haces hace hazme", "ve": "ir vaya vayas vas", "guarda": "guardar guarde guardes guardas", "activa": "activar active actives activas", "desactiva": "desactivar desactive desactives desactivas",
+    "reproduce": "reproducir reproduzca reproduzcas reproduces", "actualiza": "actualizar actualice actualices actualizas", "minimiza": "minimizar minimice minimices minimizas"}.items() for forma in formy.split()})
+_NOWE = wg(pl=("now",), en=("new",), es=("nueva", "nuevo", "nuevas", "nuevos"))   # po polsku już bez końcówki
 
 
 def klucz(zdanie: str) -> str:
     """To samo polecenie mimo wypełniaczy, powtórzeń, „zamknijmy” zamiast „zamknij” i końcówki biernika. „No, otwórzmy nową kartę” i „nowa karta”
     mają jeden klucz, „pokaż zdjęcie” i „pokaż zdjęcia” dwa różne. Potrzebuje zdania tak, jak padło: po norm „ę” i „e” wyglądają tak samo."""
-    s = [(n, m[0].strip(".,!?;:„”\"'").casefold()) for m in re.finditer(r"\S+", zdanie) for n in norm(m[0]).split() if any(z.isalnum() for z in n)]
+    s = [(n, m[0].strip(".,!?;:„”\"'").casefold()) for m in re.finditer(r"\S+", bez_grzecznosci(zdanie)) for n in norm(m[0]).split() if any(z.isalnum() for z in n)]
     s = [x for x in s if x[0] not in NIGDZIE]
     while s and s[0][0] in NA_BRZEGU:
         s = s[1:]
     while s and s[-1][0] in NA_BRZEGU:
         s = s[:-1]
+    s = s[wstep_prosby([n for n, _ in s]):]
     w = []
     for i, (n, jak) in enumerate(x for x in s if x[0] not in WSKAZUJE):
-        if i == 0 and len(n) >= 6 and n.endswith("my") and n[-3] in "cjznl":
+        if J == "pl" and i == 0 and len(n) >= 6 and n.endswith("my") and n[-3] in "cjznl":
             n = n[:-2]   # wróćmy, zamknijmy
-        if i == 0 and n in OTWORZ:
-            n = "otworz"
-        if len(n) >= 4 and jak[-1:] in ("a", "ą", "ę"):
+        if i == 0:
+            n = OTWIERANIE if n in OTWORZ else ROZKAZY.get(n, n)
+        if J == "pl" and len(n) >= 4 and jak[-1:] in ("a", "ą", "ę"):
             n = n[:-1]
         if n not in w[-1:]:
             w.append(n)
-    if w and w[0] == "now" and len(w) > 1:   # „nowa karta” to „otwórz nową kartę” bez czasownika
-        w.insert(0, "otworz")
+    if J == "es":   # „una pestaña nueva” to „una nueva pestaña”
+        for i in range(1, len(w)):
+            if w[i] in _NOWE and w[i - 1] != OTWIERANIE and w[i - 1] not in ROZKAZY.values():
+                w[i - 1], w[i] = w[i], w[i - 1]
+    if w and w[0] in _NOWE and len(w) > 1:   # „nowa karta” to „otwórz nową kartę” bez czasownika
+        w.insert(0, OTWIERANIE)
     return " ".join(w)
 
 
@@ -147,6 +189,7 @@ class Droga:
     pudla: int                 # z rzędu
     lagodna: bool = False      # wolno ją przejść bez pytania modelu (odruch.py)
     miejsca: list = field(default_factory=list)   # aplikacja i strona, w której padł każdy krok
+    jezyk: str = "pl"          # w nim są nazwa i odpowiedź, które widzi użytkownik
 
 
 @dataclass
@@ -179,13 +222,36 @@ class Wpis:
 
 # ---- kiedy ----
 _EK = "(?:ek|ku|kowi|kiem|ki|kow|kom|kami|kach)"   # „piąta” to godzina, a „środek” miejsce
-DNI = tuple(map(re.compile, ("poniedzial" + _EK, "wtor" + _EK, "srod(?:a|e|y|zie|ami|ach)", "czwart" + _EK, "piat" + _EK, "sobo(?:ta|te|ty|cie|tami|tach)", "niedziel(?:a|e|i|ami|ach)")))
-PUSTE = set("co kiedy jak gdzie czy w we na o z ze do i a to ten ta te tamten byl byla bylo robilam robilas robilismy mowilem mowilam prosilem prosilam kazalem kazalam "
-            "zadanie zadania polecenie polecenia mi mnie sie bylo dla po od przy".split())
+_DNI = "poniedzial" + _EK, "wtor" + _EK, "srod(?:a|e|y|zie|ami|ach)", "czwart" + _EK, "piat" + _EK, "sobo(?:ta|te|ty|cie|tami|tach)", "niedziel(?:a|e|i|ami|ach)"
+# Polskie słowa o czasie znaczą to samo w każdym języku: „dziennik wczoraj” pisze też model, który rozmawia po angielsku.
+DNI = tuple(map(re.compile, wg(pl=_DNI, en=tuple(f"{a}|{b}s?" for a, b in zip(_DNI, ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))),
+                               es=tuple(f"{a}|{b}" for a, b in zip(_DNI, ("lunes", "martes", "miercoles", "jueves", "viernes", "sabados?", "domingos?"))))))
+_DZIS, _WCZORAJ, _PRZEDWCZORAJ = wg(pl=(("dzis", "dzisiaj"), ("wczoraj",), ("przedwczoraj",)), en=(("dzis", "dzisiaj", "today", "tonight"), ("wczoraj", "yesterday"), ("przedwczoraj",)),
+                                    es=(("dzis", "dzisiaj", "hoy"), ("wczoraj", "ayer", "anoche"), ("przedwczoraj", "anteayer", "antier", "antes de ayer")))
+_TYDZIEN = wg(pl=("tydzien", "tygodn"), en=("tydzien", "tygodn", "week"), es=("tydzien", "tygodn", "semana"))
+_KTORY = wg(pl=("temu", "zeszlym", "ostatnim", "tym"), en=("temu", "zeszlym", "ostatnim", "tym", "ago", "last", "past", "previous", "this"), es=("temu", "zeszlym", "ostatnim", "tym", "hace", "pasada", "pasadas", "ultima", "ultimas", "esta", "anterior"))
+_Z_KILKU = wg(pl=(), en=(("the day before yesterday", "przedwczoraj"), ("day before yesterday", "przedwczoraj"), ("last night", "wczoraj")), es=(("antes de ayer", "przedwczoraj"), ("ayer por la noche", "wczoraj")))   # czas z kilku słów
+PUSTE = wg(pl=set("co kiedy jak gdzie czy w we na o z ze do i a to ten ta te tamten byl byla bylo robilam robilas robilismy mowilem mowilam prosilem prosilam kazalem kazalam "
+            "zadanie zadania polecenie polecenia mi mnie sie bylo dla po od przy".split()),
+           en=set("what when how where who which why did do does done was were is are am be been the a an in on at of to for from with by about into and or but if it its that this these those there i me my we us our you your "
+                  "said say tell told ask asked remember last past previous ago task tasks request requests please thing things stuff something".split()),
+           es=set("que cuando como donde quien cual porque hice hiciste hicimos hizo era eran fue fueron es son esta estaba estan ha he has hay el la los las lo un una unos unas en de del a al y o u e con por para sobre si no me mi mis te tu tus "
+                  "se su sus nos eso esto ese esa este dije dijiste pedi pedido pediste recuerdas recuerda pasado pasada ultimo ultima tarea tareas peticion peticiones cosa cosas algo".split()))
+
+
+def _rdzen(x: str) -> str:
+    """Po angielsku i hiszpańsku odmiana to liczba, rodzaj i forma czasownika. Krótkie słowo zostaje całe: „mai” z „mail” znalazłoby też „main”."""
+    if J == "en" and len(x) >= 6 and len(r := re.sub(r"(?:ings?|ed)$", "", x)) >= 4 and r != x:
+        return re.sub(r"([bdgmnprt])\1$", r"\1", r)   # running, stopped
+    if J == "es" and len(x) >= 6 and len(r := re.sub(r"(?:ando|iendo|ad[oa]s?|id[oa]s?|ar|er|ir|es|[aeo]s?)$", "", x)) >= 4 and r != x:
+        return r
+    return x[:-2] if len(x) >= 6 else x[:-1] if len(x) >= 4 and x.endswith("s") else x
 
 
 def _rdzenie(slowa) -> list[str]:
     """Słowa do szukania mimo odmiany, bez tych, które nic nie znaczą."""
+    if J != "pl":
+        return [_rdzen(x) for x in slowa if x not in PUSTE and len(x) >= 2]
     return [x[:-2] if len(x) >= 6 else x[:-1] if len(x) >= 4 else x for x in slowa if x not in PUSTE and len(x) >= 2]
 
 
@@ -197,15 +263,18 @@ def _kiedy(slowa: list[str], teraz: float) -> tuple[float, float, list[str]] | N
     """Zakres czasu, o którym mowa, i pozostałe słowa."""
     t = time.localtime(teraz)
     polnoc = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
+    for fraza, na in _Z_KILKU:
+        if f" {fraza} " in f" {' '.join(slowa)} ":
+            slowa = f" {' '.join(slowa)} ".replace(f" {fraza} ", f" {na} ").split()
     for i, s in enumerate(slowa):
         reszta = slowa[:i] + slowa[i + 1:]
-        if s in ("dzis", "dzisiaj"):
+        if s in _DZIS:
             return polnoc, teraz + 1, reszta
-        if s in ("wczoraj", "przedwczoraj"):
-            ile = 1 if s == "wczoraj" else 2
+        if s in _WCZORAJ + _PRZEDWCZORAJ:
+            ile = 1 if s in _WCZORAJ else 2
             return polnoc - ile * 86400, polnoc - (ile - 1) * 86400, reszta
-        if s.startswith("tydzien") or s.startswith("tygodn"):
-            return teraz - 14 * 86400, teraz + 1, [x for x in reszta if x not in ("temu", "zeszlym", "ostatnim", "tym")]
+        if s.startswith(_TYDZIEN):
+            return teraz - 14 * 86400, teraz + 1, [x for x in reszta if x not in _KTORY]
         dzien = next((k for k, d in enumerate(DNI) if d.fullmatch(s)), None)
         if dzien is not None:
             od = polnoc - ((t.tm_wday - dzien - 1) % 7 + 1) * 86400
@@ -240,6 +309,8 @@ class Baza:
             db.executescript("pragma journal_mode=wal; pragma synchronous=normal; pragma secure_delete=on;" + SCHEMAT)
             if "klucz" not in {k[1] for k in db.execute("pragma table_info(zdania)")}:   # plik sprzed 24.12.2026
                 db.execute("alter table zdania add column klucz text default ''")
+            if "jezyk" not in {k[1] for k in db.execute("pragma table_info(drogi)")}:   # plik sprzed innych języków, więc jego drogi są po polsku
+                db.execute("alter table drogi add column jezyk text default 'pl'")
             if (wynik := db.execute("pragma quick_check(1)").fetchone()[0]) != "ok":
                 raise Uszkodzona(wynik)
             db.execute("insert into szukane(szukane, rank) values('secure-delete', 1)")   # skasowane słowa mają zniknąć także z indeksu
@@ -326,17 +397,19 @@ class Baza:
         return "#" + hashlib.blake2b(norm(tekst).encode(), digest_size=10, key=self.sol).hexdigest()
 
     # ---- drogi ----
-    KOLUMNY = "numer, nazwa, parametry, kroki, odpowiedz, aplikacja, strona, stan, udane, pudla, lagodna, miejsca"
+    KOLUMNY = "numer, nazwa, parametry, kroki, odpowiedz, aplikacja, strona, stan, udane, pudla, lagodna, miejsca, jezyk"
 
     def dodaj_droge(self, nazwa: str, parametry: list[str], kroki: list[str], odpowiedz: str, aplikacja: str, strona: str, miejsca: list | None = None, lagodna: bool = False) -> int:
         """Te same kroki w innej aplikacji albo na innej stronie to inna droga."""
         k = json.dumps(kroki, ensure_ascii=False)
         with self.razem():
-            stara = self._pytaj("select numer, stan from drogi where kroki = ? and aplikacja = ? and strona = ?", k, aplikacja, strona)
+            stara = self._pytaj("select numer, stan, jezyk from drogi where kroki = ? and aplikacja = ? and strona = ?", k, aplikacja, strona)
             if not stara:
-                return self._dodaj("insert into drogi(nazwa, parametry, kroki, miejsca, odpowiedz, aplikacja, strona, lagodna, powstala, uzyta) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nazwa,
-                                   json.dumps(parametry, ensure_ascii=False), k, json.dumps(miejsca or [], ensure_ascii=False), odpowiedz, aplikacja, strona, bool(lagodna), time.time(), time.time())
-            numer, stan = stara[0]
+                return self._dodaj("insert into drogi(nazwa, parametry, kroki, miejsca, odpowiedz, aplikacja, strona, lagodna, powstala, uzyta, jezyk) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", nazwa,
+                                   json.dumps(parametry, ensure_ascii=False), k, json.dumps(miejsca or [], ensure_ascii=False), odpowiedz, aplikacja, strona, bool(lagodna), time.time(), time.time(), J)
+            numer, stan, dawny = stara[0]
+            if (dawny or "pl") != J:   # ta sama droga poznana jeszcze raz, już w nowym języku
+                self._pytaj("update drogi set nazwa = ?, parametry = ?, odpowiedz = ?, jezyk = ? where numer = ?", nazwa, json.dumps(parametry, ensure_ascii=False), odpowiedz, J, numer)
             if not lagodna:
                 self._pytaj("update drogi set lagodna = 0 where numer = ?", numer)
             if stan == ODSTAWIONA:   # znowu tak wyszło: dostaje drugą szansę
@@ -345,7 +418,7 @@ class Baza:
 
     @staticmethod
     def _droga(w: tuple) -> Droga:
-        return Droga(w[0], w[1], json.loads(w[2]), json.loads(w[3]), *w[4:10], bool(w[10]), json.loads(w[11]))
+        return Droga(w[0], w[1], json.loads(w[2]), json.loads(w[3]), *w[4:10], bool(w[10]), json.loads(w[11]), w[12] or "pl")
 
     def droga(self, numer: int) -> Droga | None:
         w = self._pytaj(f"select {self.KOLUMNY} from drogi where numer = ?", numer)

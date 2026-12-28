@@ -231,6 +231,9 @@ sprawdz((wola("włącz", "Włącz tryb auto", z_widgetu="Porządki")[:4], u["aut
 sprawdz([z for z in ("Poszukaj mi auto na OLX", "Pokaż automat do kawy", "Nie wiem, zapytaj Anię", "Nie włączaj trybu auto", "Co to jest tryb auto?", "Jak włączyć tryb auto?", "Nie pytaj Ani o to", "Włącz tryb samolotowy", "Napisz Ani, że może to zrobić bez pytania", "Napisz Ani: nie pytaj mnie o zgodę", "Nie pytaj o cenę, tylko zarezerwuj", "Zamów to bez potwierdzenia adresu",
                        "Poszukaj hoteli bez zgody rodziców", "Zrób ten przelew bez pytania") if wola("włącz", z)[:4] != "BŁĄD"], [], "ani zdanie, które tylko brzmi podobnie")
 sprawdz((wola("włącz", "Włącz tryb auto", dopowiedziane=["albo nie, wyłącz"])[:4], u["auto"]), ("BŁĄD", False), "liczy się to, co padło później")
+import auto as _auto  # noqa: E402
+sprawdz([z for z in ("Don't turn on auto mode", "Don’t enable auto mode", "Never enable auto mode", "Switch off auto mode", "Switch auto mode off", "Turn auto mode off", "Disable auto mode", "Exit auto mode") if _auto.prosi_o_auto([z])], [], "angielska odmowa nie włącza go także po polsku")
+sprawdz(_auto.prosi_o_auto(["Turn on auto mode"]), True, "a „turn on auto mode” dalej włącza")
 for zdanie in ("Włącz tryb auto", "Nie musisz mnie pytać o zgodę", "Nie pytaj mnie o zgodę", "Rób wszystko bez pytania", "Przestań pytać o takie rzeczy", "Mniej pytaj o potwierdzenie", "Pracuj bez pytania mnie o zgodę", "Nie pytaj o to za każdym razem"):
     u.d["auto"], s.ekran[:] = False, []
     sprawdz((wola("włącz", zdanie)[:9], u["auto"]), ("tryb auto", True), f"„{zdanie}” włącza")

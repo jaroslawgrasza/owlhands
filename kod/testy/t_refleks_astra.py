@@ -83,6 +83,7 @@ class Zad:
         self.stop, self.gotowe = threading.Event(), threading.Event()
         self.dopiski, self.najpierw_slowa, self.dopowiedziane, self.akcje, self.zapisy = [], False, [], [], []
         self.zaczete = self.udane = 0
+        self.tajne = set()
         self.slad, self.dlugie, self.czemu_nie, self.po_akcji, self.dowod, self._slowa = N(obce=False), False, "", False, False, slowa
 
     def slowa(self): return self._slowa
@@ -609,10 +610,12 @@ def tajne():
     """hasła z polecenia i ze stanu nie idą"""
     a = Astra()
     g = Gra(a, z=Zad("zagraj, moje hasło to kotek123 jakby co"))
-    g(program='zanotuj("hasło: burek777")\n' + LEWY, limit_s=20, podglad_s=3)
+    g.z.tajne |= {"zielona łąka", 'mur"beton'}      # wpisane w tym zadaniu, a same z siebie na hasło nie wyglądają
+    g(program='zanotuj("hasło: burek777")\nzanotuj("jest zielona łąka")\nstan["pole"] = \'mur"beton\'\n' + LEWY, limit_s=20, podglad_s=3)
     t = a.pytan[0][0]["text"].split("Użytkownik poprosił")[1]
     dane = t.split("Dane z ekranu")[1]
     sprawdz("kotek123" not in t and "burek777" not in dane, "wycięte", t[-500:])
+    sprawdz("zielona łąka" not in t and "beton" not in t and "jest [ukryte]" in dane, "wpisane w tym zadaniu też, w programie i w danych", t[-700:])
     sprawdz(dane.count(dane.split("między znacznikami ")[1].split(":")[0]) == 3, "to, co przyszło z ekranu, stoi między znacznikami", dane[:200])
     g.koniec()
 

@@ -1,6 +1,7 @@
 // Sowa mieszka w notchu. Ten plik to jej pióro i lot oka po ekranie oraz wejście programu; sam notch jest w katalogu notch/:
 // dziupla.swift (co się dzieje), obraz.swift (jak wygląda), ruch.swift (sprężyny i tempo), slowa.swift, klocki.swift (z czego składa się każdy widget),
-// tablica.swift, widgety.swift, aplikacja.swift, agenci.swift, dzwieki.swift, okno.swift i przeglad.swift (sprawdzian ruchu, --przeglad).
+// tablica.swift, widgety.swift, aplikacja.swift, agenci.swift, dzwieki.swift, okno.swift, jezyk.swift (napisy po angielsku i hiszpańsku)
+// i przeglad.swift (sprawdzian ruchu, --przeglad).
 //
 // Sterowanie: jedna linia JSON na stdin, np. {"t":"dziala","tekst":"Klikam „Edit”","x":0.12}. Punkty liczą się od rogu głównego ekranu.
 //
@@ -25,7 +26,7 @@
 //
 // Agenci: agenci {numery, mrugnal, opisy:[{numer,nazwa,krok,etapow,etap}]}, podglad {agenci:[{numer,nazwa,etapy,etap,kroki,ile,stan,obraz,tekst}]}
 // Stan: mikrofon {wyciszony,nr}, kamera {patrzy,nr}, rozmowa {trwa,nr}, dziob {v}, dlon {x,y},
-//       ustawienia {sluch,cierpliwosc,namysl,pytania (ostrożność: 0 to tryb auto),glos (0-1), uczy,wiesci,dzwieki,widzi, patrzy (czy przy włączonym widzeniu ekranu naprawdę teraz patrzy), plany:[{nr,kiedy,co,blisko}]}
+//       ustawienia {sluch,cierpliwosc,namysl,pytania (ostrożność: 0 to tryb auto),glos (0-1), uczy,wiesci,dzwieki,widzi, patrzy (czy przy włączonym widzeniu ekranu naprawdę teraz patrzy), jezyk (pl, en, es), plany:[{nr,kiedy,co,blisko}]}
 //       zgoda {tak} padła głosem albo kciukiem, schowaj zdejmuje widget albo odpowiedź, panel otwiera ustawienia
 //
 // Pióro:
@@ -1514,6 +1515,20 @@ func film(_ katalog: String, json: String, doKonca: Double, fps: Double, ekran: 
     return rysowanie / (doKonca * fps + 1)
 }
 
+// Nazwy i opisy w ustawieniach, które w tym języku nie mieszczą się na swoim miejscu.
+@MainActor
+private func ciasno(_ d: Dziupla) -> [String] {
+    var w = d.przelaczniki.indices.filter { Dziupla.przelW($0) - szer(d.przelaczniki[$0].nazwa, 14) <= 44 }.map { d.przelaczniki[$0].nazwa }
+    w += d.jezyki.map(\.nazwa).filter { szer($0, 14) + 25 + 24 > Dziupla.jezykW }
+    let tor = Dziupla.tor, r = tor.height / 2
+    for s in d.suwaki {
+        if -243 + szer(s.nazwa, 14.5) > tor.minX - 10 { w.append(s.nazwa) }
+        let miejsca = (0..<(s.stopni ?? 41)).map { CGFloat($0) / CGFloat((s.stopni ?? 41) - 1) }
+        for v in miejsca where v > 0.60 ? Dziupla.suwX(v) - r - 7 - szer(s.opis(v), 13.5) < tor.minX + 10 : Dziupla.suwX(v) + r + 11 + szer(s.opis(v), 13.5) > tor.maxX - 14 { w.append("\(s.nazwa): \(s.opis(v))") }
+    }
+    return w
+}
+
 // Zna wszystkie wiadomości Sowy i trzy własne: {"t":"nacisnij","id":"tak"} klika to, co pod tą nazwą zna czytnik ekranu, tak jak kliknąłby człowiek,
 // {"t":"przestaw","id":"sluch","v":0.5} ustawia suwak, a na {"t":"co_widac"} przychodzi {"t":"widac",...}. Prawdziwy notch tych trzech nie słucha.
 @MainActor
@@ -1541,7 +1556,7 @@ func bezOkna() {
             guard let i = d.suwaki.firstIndex(where: { $0.klucz == id }), let v = w["v"] as? Double else { return }
             d.wyslij(["t": "ustaw", "co": id, "v": v]); d.suwaki[i].v.cel = CGFloat(v)
         case "co_widac":
-            d.wyslij(["t": "widac", "faza": d.naWierzchu.map { "\($0)" } ?? "", "id": d.dlaCzytnika.map(\.id), "napisy": d.dlaCzytnika.map(\.nazwa), "zywe": d.zywe.count, "ustawienia": Dictionary(uniqueKeysWithValues: d.suwaki.map { ($0.klucz, Double($0.v.cel)) })])
+            d.wyslij(["t": "widac", "faza": d.naWierzchu.map { "\($0)" } ?? "", "id": d.dlaCzytnika.map(\.id), "napisy": d.dlaCzytnika.map(\.nazwa), "zywe": d.zywe.count, "ciasno": ciasno(d), "jezyk": d.jezyki.filter(\.wl).map(\.klucz), "ustawienia": Dictionary(uniqueKeysWithValues: d.suwaki.map { ($0.klucz, Double($0.v.cel)) })])
         case "rysuj", "celuje", "zmaz", "koniec": break
         default: d.przyjmij(w)
         }
@@ -2236,6 +2251,17 @@ func sprawdz() throws {
         d.przyjmij(["t": "ustawienia", "widzi": true, "patrzy": false]); try wymagaj(d.przelaczniki[3].wl && d.przelaczniki[3].p.cel == 0.8, "Włączone, ale nie patrzy: oko jest przymknięte.")
         d.przyjmij(["t": "ustawienia", "widzi": true, "patrzy": true]); try wymagaj(d.przelaczniki[3].p.cel == 0, "Patrzy: oko jest otwarte.")
         d.wcisnij(zywa: false); d.pusc(zywa: false); try wymagaj(!d.przelaczniki[3].wl && poszlo().last?["v"] as? Bool == false, "Wyłączyć może każdy.")
+        func jezyk(_ i: Int) { d.rusz(Dziupla.jezykX(i) + 40, Dziupla.jezykY + d.dy); d.wcisnij(); d.pusc() }
+        func otwarte() -> [Int] { d.jezyki.indices.filter { d.jezyki[$0].wl && d.jezyki[$0].p.cel == 0 } }
+        try wymagaj(d.jezyki.map(\.nazwa) == ["Polski", "English", "Español"] && otwarte() == [0], "Trzy języki, a otwarte jest oko przy tym, który jest teraz: \(otwarte()).")
+        let ile = poszlo().count; jezyk(0); try wymagaj(poszlo().count == ile && otwarte() == [0], "Kliknięcie w wybrany język niczego nie zmienia.")
+        jezyk(1); try wymagaj(otwarte() == [1] && poszlo().count == ile + 1 && poszlo().last?["co"] as? String == "jezyk" && poszlo().last?["v"] as? String == "en", "Język nie dotarł do Sowy: \(poszlo().last ?? [:]).")
+        d.przyjmij(["t": "ustawienia", "jezyk": "es"]); try wymagaj(otwarte() == [2], "Wybór z Pythona widać od razu: \(otwarte()).")
+        d.przyjmij(["t": "ustawienia", "jezyk": "??"]); try wymagaj(otwarte() == [2], "Nieznany język nie gasi żadnego oka.")
+        try wymagaj(d.co(-242, Dziupla.jezykY + d.dy) == .jezyk(0) && d.co(242, Dziupla.jezykY + d.dy) == .jezyk(2) && d.co(0, Dziupla.przelY + d.dy) != .jezyk(1), "Płytka z językami jest klikana od brzegu do brzegu.")
+        d.przyjmij(["t": "ustawienia", "jezyk": "pl", "plany": (1...5).map { ["nr": $0, "kiedy": "jutro \($0):00", "co": "Coś", "blisko": 0.5] as [String: Any] }]); czas(32.5)
+        try wymagaj(d.plany[0].y.cel - Dziupla.planH / 2 > Dziupla.jezykY + 19 && d.plany[4].y.cel + Dziupla.planH / 2 < d.plyn.cel && d.plyn.cel < 680, "Pięć planów mieści się pod językami i na wyspie: \(d.plyn.cel).")
+        d.przyjmij(["t": "ustawienia", "plany": [[String: Any]]()])
         d.rusz(0, 900)
         d.przyjmij(["t": "odpowiedz", "tekst": "Tak."]); czas(33)
         try wymagaj(d.plyn.cel < 100 && d.panel, "Odpowiedź na chwilę zakrywa panel."); czas(38)
@@ -2537,6 +2563,7 @@ if argumenty.contains(where: { $0.hasPrefix("--") }) { Zdjecie.odRazu = true } /
 do {
     switch argumenty.dropFirst().first {
     case "--sprawdz":
+        Jezyk.teraz = "pl" // sprawdza polskie napisy; pozostałe języki ma testy/t_jezyk_notch.py
         try MainActor.assumeIsolated { try sprawdz() }
         exit(0)
     case "--obraz":

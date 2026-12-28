@@ -14,6 +14,7 @@ from typing import Any
 from anthropic import beta_tool
 from anthropic.tools import ToolError
 
+from jezyk import J, t, wg
 from mozg import Przerwano
 
 NUMER = 0             # pod tym numerem zna ją proces agentów; agenci liczą się od 1
@@ -43,17 +44,44 @@ SCHEMAT = {"type": "object", "required": ["co"], "properties": {
                   "tekst": {"type": "string"}, "zastap": {"type": "boolean", "description": "pisz zamiast tego, co jest w polu"},
                   "kierunek": {"type": "string", "enum": ["góra", "dół", "lewo", "prawo"]}, "ile": {"type": "number"},
                   "do_x": {"type": "number"}, "do_y": {"type": "number"}, "z_klawiszem": {"type": "string", "description": "klik z klawiszem, np. „cmd”"},
-                  "opis": {"type": "string", "description": "po polsku, 2-5 słów: co to jest; konieczny przy x, y"},
+                  "opis": {"type": "string", "description": wg(pl="po polsku", en="po angielsku", es="po hiszpańsku") + ", 2-5 słów: co to jest; konieczny przy x, y"},
                   "wazny": {"type": "boolean", "description": "krok wysyła, publikuje, usuwa, kupuje albo nie da się go cofnąć"}}}}}}
 POTRZEBUJE = {"otworz": "program", "zobacz": "okno", "zrob": "okno", "zamknij": "okno"}
 
 
 # Początek pytania układa program, a dalej stoi treść wiadomości albo tytuł okna: „zamknąć” w środku zdania niczego nie zamyka
 ZAMYKA = re.compile(r"Pozwolić agentowi zamknąć (okno|program) ")
+# Te napisy powstają w aplikacje.py i agenci_proces.py. Tu trzeba je rozpoznać w języku użytkownika, więc wzór powstaje z tego samego tłumaczenia. Nierozpoznane pytanie o zamknięcie
+# jest pytaniem o coś nieodwracalnego, czyli ostrzejszym.
+PYTA_O_ZAMKNIECIE = {"okno": ("Pozwolić agentowi zamknąć okno {gdzie}?", "Pozwolić agentowi zamknąć okno „{okno}” w programie {program}?"), "program": ("Pozwolić agentowi zamknąć program {program}?",)}
+ODDAJE, OGLADA = ("Oddaję Ci okno",), ("Oglądam {program}", "Oglądam stronę")
+# Tylko początek zdania, który układa program: dalej stoi treść wiadomości, a w pytaniu o zgodę nie wolno jej zmienić ani słowa
+W_SWOIM_IMIENIU = [(re.compile(wzor), nowe) for wzor, nowe in wg(pl=[], en=[
+    (r"^(?:Let|Allow|Can|May|Should) the agent (?:to )?", "Can I "), (r"^([^“”?]{1,90}? doesn[’']t tell )the agent( what[’']s under the pointer\. )Let it ", r"\1me\2Can I "),
+    (r"^The agent has( read your \w+\. )Let it ", r"I’ve\1Can I ")], es=[
+    (r"^¿(?:Permitir|Permites|Dejar|Dejas) al agente (\w+[aeií]r)se\b", r"¿Puedo \1me"), (r"^¿(?:Permitir|Permites|Dejar|Dejas) al agente (?=\w+[aeií]r\b)", "¿Puedo "),
+    (r"^¿(?:Permitir|Permites|Dejar|Dejas) que el agente ", "¿Me permites que "), (r"^([^«»¿?]{1,90}? no )(?:le )?dice(?: al agente)?( qué hay bajo el cursor\. )¿Permitir(?:le| al agente) ", r"\1me dice\2¿Puedo "),
+    (r"^El agente ha( leído tus \w+\. )¿Permitirle ", r"He\1¿Puedo ")])]
+
+
+def _z_napisow(*napisy: str) -> re.Pattern:
+    """Te napisy po przetłumaczeniu, z czymkolwiek w miejscu pól. Pasuje tylko do całości."""
+    return re.compile("|".join(re.sub(r"\\\{\w+\\\}", ".+", re.escape(t(n))) for n in napisy) + r"\Z", re.S)  # t: PYTA_O_ZAMKNIECIE, ODDAJE, OGLADA
+
+
+def co_zamyka(pytanie: str) -> str:
+    """„okno”, „program” albo nic, gdy pytanie jest o coś innego."""
+    if J == "pl":
+        return m[1] if (m := ZAMYKA.match(pytanie)) else ""
+    return next((co for co, napisy in PYTA_O_ZAMKNIECIE.items() if any(_z_napisow(n).match(pytanie) for n in napisy)), "")
 
 
 def od_siebie(pytanie: str) -> str:
     """Proces pyta w imieniu agenta („Pozwolić agentowi wysłać…?”), a tu klika sama Sowa."""
+    if J != "pl":
+        for stare, nowe in W_SWOIM_IMIENIU:
+            pytanie = stare.sub(nowe, pytanie)
+        return pytanie
     for stare, nowe in (("Pozwolić agentowi na krok", "Mogę zrobić krok"), ("Pozwolić agentowi ", "Mogę "), ("nie mówi agentowi", "nie mówi mi"), ("Pozwolić mu ", "Mogę ")):
         pytanie = pytanie.replace(stare, nowe)
     return pytanie
@@ -115,16 +143,17 @@ class WlasnyEkran:
 
     def narzedzie(self, sowa, z, pulpit):
         def na_krok(opis: str):
-            sowa.pokaz_akcje(z, opis if opis.startswith("Oddaję") else f"{opis} w tle")
-            if not opis.startswith("Oglądam"):
-                z.akcje.append(f"{opis} (na swoim ekranie)")
+            oddaje, oglada = (opis.startswith("Oddaję"), opis.startswith("Oglądam")) if J == "pl" else (_z_napisow(*ODDAJE).match(opis), _z_napisow(*OGLADA).match(opis))
+            sowa.pokaz_akcje(z, opis if oddaje else t("{opis} w tle", opis=opis))
+            if not oglada:
+                z.akcje.append(t("{opis} (na swoim ekranie)", opis=opis))
 
         def na_pytanie(tresc: str) -> tuple[bool, str]:
             z.czemu_nie = ""
             z.osadzone = False
-            zamyka = ZAMYKA.match(tresc)   # zamknięte okno da się otworzyć, więc obowiązują te same zasady co przy cmd+w i cmd+q
+            zamyka = co_zamyka(tresc)   # zamknięte okno da się otworzyć, więc obowiązują te same zasady co przy cmd+w i cmd+q
             zgoda = sowa.potwierdz(z, pulpit, SimpleNamespace(member="moj_ekran", input=SimpleNamespace(), pytanie=od_siebie(tresc), ryzyko="zamyka" if zamyka else "nieodwracalne",
-                                                              skrot={"okno": "cmd+w", "program": "cmd+q"}[zamyka[1]] if zamyka else "",
+                                                              skrot={"okno": "cmd+w", "program": "cmd+q"}.get(zamyka, ""),
                                                               **{k: self.o_co[k] for k in ("cele", "calosc", "enter", "wazny", "obraz", "opis") if k in self.o_co}))
             self.raz = z.osadzone
             z.wstrzymana = z.wstrzymana or not zgoda

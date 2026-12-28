@@ -107,6 +107,9 @@ baza = Path(tempfile.mkdtemp(prefix="ik-")).resolve()   # krótko: ścieżka gni
 (baza / "Sowa").mkdir(mode=0o700)
 GNIAZDO = baza / "Sowa/pasek.sock"
 SOWA, OBOK = baza / "Owlhands.app", baza / "Ikona Owlhands.app"
+JEZYK = baza / "Sowa/jezyk"
+(baza / "Sowa/pamiec.db").touch()   # pamięć jest, a pliku z językiem nie ma: tak wygląda Mac, na którym Owlhands działała po polsku, zanim znała inne języki
+os.environ |= {"SOWA_PAMIEC_PLIK": str(baza / "Sowa/pamiec.db"), "OWLHANDS_JEZYKI_MACA": "en-GB pl-PL", "OWLHANDS_JEZYK": "pl"}   # prawdziwego wyboru ikona nie czyta, a ostatnią zmienną ma pominąć
 PROGRAM = str(SOWA / "Contents/MacOS/Sowa")
 
 
@@ -123,6 +126,12 @@ def zbuduj_atrape():
 
 
 def tryb(t): (baza / "tryb").write_text(t)
+def jezyk(t):
+    """Tak samo jak jezyk.zapisz: gotowy plik wskakuje na miejsce starego."""
+    JEZYK.with_suffix(".tmp").write_text(t, "utf-8")
+    os.replace(JEZYK.with_suffix(".tmp"), JEZYK)
+
+
 def zapis(): return [w.split(" ", 2) for w in (baza / "zapis").read_text().splitlines()] if (baza / "zapis").exists() else []
 def ile(co): return sum(w[2].startswith(co) for w in zapis())
 def programy(ktory=PROGRAM): return [int(p) for p in subprocess.run(["pgrep", "-f", f"^{ktory}"], capture_output=True, text=True).stdout.split()]
@@ -228,6 +237,22 @@ try:
     sprawdz(czekaj(lambda: ile("odebrane") == 2) and "ustawienia" in zapis()[-1][2] and len(zapis()) == bylo + 1 and ikona.widac == "wyciszona", "włączyć mikrofonu program nie może, a ustawienia otwiera", zapis())
     ikona.klik("mikrofon")
     sprawdz(ikona.czeka_na("czuwa") and "true" in zapis()[-1][2], "człowiek może", zapis()[-1])
+
+    # ---- język zmieniony w notchu, gdy ikona działa ----
+    for tresc, wyciszona, czuwa in (("en\n", "Owlhands, microphone muted: Unmute microphone | Settings… | Restart | Turn off Owlhands | Open at login",
+                                     "Owlhands, microphone on: Mute microphone | Settings… | Restart | Turn off Owlhands | Open at login"),
+                                    ("es\n", "Owlhands, micrófono silenciado: Activar micrófono | Ajustes… | Reiniciar | Apagar Owlhands | Abrir al iniciar sesión",
+                                     "Owlhands, micrófono activado: Silenciar micrófono | Ajustes… | Reiniciar | Apagar Owlhands | Abrir al iniciar sesión"),
+                                    ("klingoński", "Owlhands, mikrofon wyciszony: Włącz mikrofon | Ustawienia… | Uruchom ponownie | Wyłącz Owlhands | Otwieraj przy logowaniu",
+                                     "Owlhands, mikrofon włączony: Wycisz mikrofon | Ustawienia… | Uruchom ponownie | Wyłącz Owlhands | Otwieraj przy logowaniu")):
+        jezyk(tresc)
+        widziane = []
+        for wyglad in ("wyciszona", "czuwa"):
+            ikona.klik("mikrofon")
+            ikona.czeka_na(wyglad)
+            widziane.append(f"{ikona.stany[-1]['opis']}: {ikona.menu}")
+        sprawdz(widziane == [wyciszona, czuwa] and ikona.p.poll() is None, f"plik „{tresc.strip()}”: nowy język przy najbliższej zmianie stanu, bez wstawania od nowa", widziane)
+    JEZYK.unlink()
 
     # ---- ponowne uruchomienie ----
     stara = programy()[0]
@@ -342,6 +367,11 @@ for _ in range(2): pasek.uruchom_ikone(); time.sleep(1.5)'''], check=True)
     ikona.czeka_na("wylaczona")
     ikona.klik("zasilanie")
     sprawdz(czekaj(lambda: ikona.okienka) and ikona.okienka == [{"komunikat": "Nie można znaleźć aplikacji „Owlhands”."}] and ikona.widac == "wylaczona", "nie ma czego włączyć: mówi o tym jednym zdaniem", ikona.okienka)
+    for tresc, zdanie in (("en\n", "Can’t find the “Owlhands” app."), ("es\n", "No se encuentra la app «Owlhands».")):
+        jezyk(tresc)
+        ikona.okienka.clear()
+        ikona.klik("zasilanie")
+        sprawdz(czekaj(lambda: ikona.okienka) and ikona.okienka == [{"komunikat": zdanie}], f"to samo zdanie po zmianie na „{tresc.strip()}”", ikona.okienka)
     sprawdz(przod() == przedtem, "przez cały czas z przodu był ten sam program", (przedtem, przod()))
 finally:
     if python and python.poll() is None:

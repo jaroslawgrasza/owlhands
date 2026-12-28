@@ -1,0 +1,54 @@
+{
+ "[ukryte]": {
+  "en": "[hidden]",
+  "es": "[oculto]"
+ },
+ "Kamery mogę używać tylko wtedy, gdy uruchomisz mnie jako Owlhands.app.": {
+  "en": "I can only use the camera when you open me as Owlhands.app.",
+  "es": "Solo puedo usar la cámara si me abres como Owlhands.app."
+ },
+ "Kamera nie chce się włączyć.": {
+  "en": "The camera won’t turn on.",
+  "es": "La cámara no se enciende."
+ },
+ "Nie mam zgody na kamerę. Dasz mi ją w Ustawieniach: Prywatność i ochrona, Kamera.": {
+  "en": "I don’t have permission to use the camera. You can give it to me in System Settings: Privacy & Security, Camera.",
+  "es": "No tengo permiso para usar la cámara. Me lo puedes dar en Ajustes del Sistema: Privacidad y seguridad, Cámara."
+ },
+ "Nie mogę patrzeć: {powod}.": {
+  "en": "I can’t look: {powod}.",
+  "es": "No puedo mirar: {powod}."
+ },
+ "nie widzę kamery Maca": {
+  "en": "I can’t find the Mac’s camera",
+  "es": "no encuentro la cámara del Mac"
+ },
+ "klapa jest zamknięta": {
+  "en": "the lid is closed",
+  "es": "la tapa está cerrada"
+ },
+ "kamery używa inny program": {
+  "en": "another app is using the camera",
+  "es": "otra app está usando la cámara"
+ },
+ "kamera nie chce się włączyć": {
+  "en": "the camera won’t turn on",
+  "es": "la cámara no se enciende"
+ },
+ "od godziny nie było żadnego gestu": {
+  "en": "there hasn’t been a gesture for an hour",
+  "es": "hace una hora que no hay ningún gesto"
+ },
+ "ekran zgasł": {
+  "en": "the screen went dark",
+  "es": "la pantalla se ha apagado"
+ },
+ "nie da się odczytać filmu": {
+  "en": "the video can’t be read",
+  "es": "no se puede leer el vídeo"
+ },
+ "koniec filmu": {
+  "en": "the video ended",
+  "es": "el vídeo ha terminado"
+ }
+}

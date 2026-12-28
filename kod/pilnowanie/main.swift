@@ -203,7 +203,7 @@ final class Straz: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegat
     func zle(_ e: Error) {
         if (e as NSError).code == NSURLErrorCancelled { return }
         prob += 1
-        powiedz(["t": "nie wczytana", "czemu": (e as NSError).code == NSURLErrorNotConnectedToInternet ? "nie ma internetu" : "strona się nie wczytała", "prob": prob])
+        powiedz(["t": "nie wczytana", "czemu": (e as NSError).code == NSURLErrorNotConnectedToInternet ? tr("nie ma internetu") : tr("strona się nie wczytała"), "prob": prob])
         znowu?.cancel()
         let z = DispatchWorkItem { [weak self] in self?.znowu = nil; if okno.widoczne { self?.zle(e) } else { wczytaj() } }      // użytkownik właśnie się loguje: nie zabiera mu strony
         znowu = z
@@ -223,7 +223,7 @@ final class Straz: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegat
     func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler k: @escaping @MainActor () -> Void) { powiedz(["t": "okienko", "rodzaj": "alert", "tekst": String(m.prefix(300))]); k() }
     func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo, completionHandler k: @escaping @MainActor (Bool) -> Void) {
         guard okno.widoczne else { powiedz(["t": "okienko", "rodzaj": "confirm", "tekst": String(m.prefix(300))]); return k(false) }
-        let a = NSAlert(); a.messageText = m; a.addButton(withTitle: "OK"); a.addButton(withTitle: "Anuluj"); k(a.runModal() == .alertFirstButtonReturn)
+        let a = NSAlert(); a.messageText = m; a.addButton(withTitle: "OK"); a.addButton(withTitle: tr("Anuluj")); k(a.runModal() == .alertFirstButtonReturn)
     }
     func webView(_ w: WKWebView, requestMediaCapturePermissionFor o: WKSecurityOrigin, initiatedByFrame f: WKFrameInfo, type t: WKMediaCaptureType, decisionHandler d: @escaping @MainActor (WKPermissionDecision) -> Void) { d(.deny) }
     func windowShouldClose(_ s: NSWindow) -> Bool { schowaj(); return false }
@@ -242,7 +242,7 @@ func pokaz() {
     guard !okno.widoczne else { return }
     NSApp.setActivationPolicy(.regular)
     okno.styleMask = [.titled, .closable, .miniaturizable]
-    okno.title = "Dyżur: \(widok.url?.host ?? adres.host ?? "")"
+    okno.title = tr("Dyżur: {strona}", ["strona": widok.url?.host ?? adres.host ?? ""])
     okno.widoczne = true
     okno.ignoresMouseEvents = false
     okno.setContentSize(ramka.size)

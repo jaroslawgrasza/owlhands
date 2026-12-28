@@ -33,25 +33,25 @@ final class Kamera: NSObject, Zrodlo, AVCaptureVideoDataOutputSampleBufferDelega
     }
 
     func wlacz() throws {
-        guard let k = Self.wbudowana else { throw Klopot("nie widzę kamery Maca") }
-        guard !k.isSuspended else { throw Klopot("klapa jest zamknięta") }
-        guard !k.isInUseByAnotherApplication else { throw Klopot("kamery używa inny program") }
+        guard let k = Self.wbudowana else { throw Klopot(tr("nie widzę kamery Maca")) }
+        guard !k.isSuspended else { throw Klopot(tr("klapa jest zamknięta")) }
+        guard !k.isInUseByAnotherApplication else { throw Klopot(tr("kamery używa inny program")) }
         let s = AVCaptureSession(), wejscie = try AVCaptureDeviceInput(device: k), wyjscie = AVCaptureVideoDataOutput()
         wyjscie.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
         wyjscie.alwaysDiscardsLateVideoFrames = true
         wyjscie.setSampleBufferDelegate(self, queue: kolejka)
         s.beginConfiguration()
-        guard s.canAddInput(wejscie), s.canAddOutput(wyjscie) else { throw Klopot("kamera nie chce się włączyć") }
+        guard s.canAddInput(wejscie), s.canAddOutput(wyjscie) else { throw Klopot(tr("kamera nie chce się włączyć")) }
         s.addInput(wejscie); s.addOutput(wyjscie)
         s.commitConfiguration()
         sesja = s
         ostatnia = Date()
         pilnuje = [
-            k.observe(\.isInUseByAnotherApplication, options: .new) { [weak self] _, z in if z.newValue == true { self?.zgas("kamerę wziął inny program") } },
-            k.observe(\.isSuspended, options: .new) { [weak self] _, z in if z.newValue == true { self?.zgas("klapa jest zamknięta") } }]
+            k.observe(\.isInUseByAnotherApplication, options: .new) { [weak self] _, z in if z.newValue == true { self?.zgas(tr("kamerę wziął inny program")) } },
+            k.observe(\.isSuspended, options: .new) { [weak self] _, z in if z.newValue == true { self?.zgas(tr("klapa jest zamknięta")) } }]
         sluchacze = [
-            NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: s, queue: .main) { [weak self] _ in self?.zgas("kamera przestała działać") },
-            NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: k, queue: .main) { [weak self] _ in self?.zgas("kamera zniknęła") }]
+            NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: s, queue: .main) { [weak self] _ in self?.zgas(tr("kamera przestała działać")) },
+            NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: k, queue: .main) { [weak self] _ in self?.zgas(tr("kamera zniknęła")) }]
         ster.async {
             // Na Macu sesja sama zmienia format przy starcie, chyba że trzyma się wtedy blokadę urządzenia.
             let trzyma = (try? k.lockForConfiguration()) != nil
@@ -66,7 +66,7 @@ final class Kamera: NSObject, Zrodlo, AVCaptureVideoDataOutputSampleBufferDelega
         }
         let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             guard let self else { return }
-            if Date().timeIntervalSince(self.ostatnia) > 8 { self.zgas("kamera nie podaje obrazu") }
+            if Date().timeIntervalSince(self.ostatnia) > 8 { self.zgas(tr("kamera nie podaje obrazu")) }
         }
         RunLoop.main.add(t, forMode: .common)
         straznik = t

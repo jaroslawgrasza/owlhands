@@ -23,9 +23,11 @@ from pathlib import Path
 
 import numpy as np
 
+import jezyk
 import pasek
 import ucho
 import wyspa
+from jezyk import t
 
 GNIAZDO = Path.home() / "Library/Application Support/Sowa/telefon.sock"
 PEERTOKEN = 6   # LOCAL_PEERTOKEN z sys/un.h
@@ -104,6 +106,8 @@ class Telefon(pasek.Pasek):
                 if t == "pyta":   # dwa pytania mogą mieć tę samą treść, a zgoda dotyczy jednego
                     self.pyt += 1
                     zd["pyt"] = self.pyt
+                    if jezyk.J != "pl" and zd.get("uwaga") == jezyk.t("Możesz pokazać kciuk."):   # dotyczy kamery Maca; aplikacja 2.0 pomija ją, ale poznaje po polskim zdaniu
+                        del zd["uwaga"]
                 if t in TRWALE:
                     self.trwale[t] = zd
                 elif t in ("spoczynek", "cisza"):
@@ -207,7 +211,7 @@ class Telefon(pasek.Pasek):
         sesje, wynik = self.sowa.sesje, []
         for nr, d in sesje.teraz_robia().items():
             o = sesje.opis(nr)
-            wynik.append({"id": nr, "tytul": str(o.get("title") or "Sesja"), "stan": str(d.get("status") or ""), "kiedy": d.get("statusUpdatedAt", 0) / 1000})
+            wynik.append({"id": nr, "tytul": str(o.get("title") or t("Sesja")), "stan": str(d.get("status") or ""), "kiedy": d.get("statusUpdatedAt", 0) / 1000})
         return sorted(wynik, key=lambda w: -w["kiedy"])[:20]
 
     # ---------- z telefonu ----------
@@ -392,7 +396,7 @@ class UchoTelefonu:
             slucha(bloki)
         except Exception as blad:  # noqa: BLE001
             print(f"  (ucho telefonu: {blad!r})")
-            self.kolejka.put(("blad", "Nie usłyszałam: " + ucho.czemu(blad) + "."))
+            self.kolejka.put(("blad", t("Nie usłyszałam: {powod}.", powod=ucho.czemu(blad))))
         finally:
             with self.zamek:
                 if self.bloki is bloki:   # nowe naciśnięcie mogło już przejąć mikrofon

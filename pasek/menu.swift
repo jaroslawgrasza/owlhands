@@ -7,6 +7,7 @@ import ServiceManagement
     let menu = NSMenu()
     private var pozycje: [Pozycja: NSMenuItem] = [:]
     private let wybrano: (Pozycja, Bool) -> Void
+    private var stan = Stan()
     private var otwarteOd = TimeInterval.infinity, zuzyte: TimeInterval = 0
 
     init(wybrano: @escaping (Pozycja, _ czlowiek: Bool) -> Void) {
@@ -26,8 +27,11 @@ import ServiceManagement
     }
 
     func pokaz(_ s: Stan) {
+        stan = s
         for (p, i) in pozycje { (i.title, i.isEnabled) = (s.tytul(p), s.czynna(p)) }
     }
+
+    func menuNeedsUpdate(_: NSMenu) { pokaz(stan) }   // od ostatniej nowiny ktoś mógł zmienić język w notchu
 
     func menuWillOpen(_: NSMenu) {
         otwarteOd = ProcessInfo.processInfo.systemUptime
@@ -111,7 +115,7 @@ enum Logowanie {
         let s = SMAppService.mainApp, bylo = s.status == .enabled
         if bylo { try? s.unregister() } else { try? s.register() }
         if s.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems(); return nil }   // wyłączona tam da się włączyć tylko tam
-        return (s.status == .enabled) == bylo ? "Nie udało się \(bylo ? "wyłączyć" : "włączyć") otwierania przy logowaniu." : nil
+        return (s.status == .enabled) != bylo ? nil : bylo ? tr("Nie udało się wyłączyć otwierania przy logowaniu.") : tr("Nie udało się włączyć otwierania przy logowaniu.")
     }
 
     // Czy to system otworzył program po zalogowaniu. Wiadomo to tylko podczas startu.

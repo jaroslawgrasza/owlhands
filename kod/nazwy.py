@@ -16,13 +16,16 @@ from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 
+import jezyk
 from drzewo import NAZWANE, POLA, PRZELACZNIKI, PRZYCISKI, STANOWE, TEKST, Element, Widok
 
 DOKLADNA, PEWNA, PODOBNA = .95, .85, .75   # od pierwszej oceny nazwa jest ta sama, od drugiej ta sama z czymś jeszcze; podobna dostaje najwyżej trzecią
 # Element, którego nazwa mówi, co się stanie. Tu każde słowo więcej zmienia sens; w wierszu listy to zwykle tylko treść obok.
 CZYNNOSCI = {"AXButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXSwitch", "AXToggle", "AXRadioButton", "AXMenuBarItem", "AXDisclosureTriangle"}
-WYPELNIA = {"przycisk", "button", "ikona", "icon", "link", "menu", "karta", "tab", "zakladka", "pole"}
-LACZY = {"i", "oraz", "and", "lub", "albo", "or", "und", "+"}
+# Listy poniżej czytają ekran, a ten bywa w każdym z trzech języków, bez względu na to, w jakim mówi użytkownik.
+WYPELNIA = {"przycisk", "button", "ikona", "icon", "link", "menu", "karta", "tab", "zakladka", "pole", "field", "boton", "icono", "enlace", "vinculo", "pestana", "campo"}
+_LACZY_ES = jezyk.wg(pl=set(), en=set(), es={"o", "u", "e"})   # po polsku „o” to początek dopisku („Informacje o programie”), a nie „albo”
+LACZY = {"i", "oraz", "and", "lub", "albo", "or", "und", "+", "y"} | _LACZY_ES
 # Słowa, które dołożone do krótkiej nazwy robią z niej co innego: „Zmiany” i „Odrzuć zmiany”, „Zapisz” i „Zapisz jako”, „Odpowiedz” i „Odpowiedz wszystkim”.
 ZMIENIA = re.compile(
     r"nie|nigdy|bez|nic|no|not|non|don|dont|never|without|nicht|kein\w*|"
@@ -34,10 +37,22 @@ ZMIENIA = re.compile(
     r"zaplac|oplac|wplac|place|pay|checkout|kup|kupuje|buy|zamow|zamawiam|order|zloz|subskrybuj|subscribe|doladuj|"
     r"zatwierdz|approve|potwierdz|confirm|podpisz|sign|akceptuj|zaakceptuj|accept|zarezerwuj|rezerwuj|book|reserve|zapros|invite|zglos|report|"
     r"wszyst\w*|all|every\w*|kazd\w*|cal(?:y|a|e|ego|ej|ym|ych|osc|osci|kiem|kowicie)|zawsze|always|forever|trwale|permanently|"
-    r"i|oraz|and|lub|albo|or|und|jako|as|kopi\w*|copy|pozniej|later|ponownie|again|inn\w*|other|zamiast|instead")
+    r"i|oraz|and|lub|albo|or|und|jako|as|kopi\w*|copy|pozniej|later|ponownie|again|inn\w*|other|zamiast|instead|"
+    r"deny|skip|anyway|both|none|out|unfollow|unfriend|transfer|withdraw|donate|renew|trash|"
+    r"nunca|jamas|sin|ningun\w*|nada|"
+    r"(?:cancel|anul|restaur|rechaz|descart|desactiv|activ|ocult|desinstal|elimin|borr|quit|vaci|bloque|desbloque|silenci|abandon|desconect|finaliz|termin|reinici|"
+    r"envi|reenvi|mand|public|compr|orden|recarg|aprob|acept|reserv|invit|denunci|report|don|renov|omit|salt|dej)ar|"
+    r"cancela|cancele|anula|anule|restaura|restaure|rechaza|rechace|descarta|descarte|desactiva|desactive|activa|active|oculta|oculte|desinstala|desinstale|elimina|elimine|borra|borre|quita|vacia|vacie|"
+    r"bloquea|bloquee|desbloquea|silencia|silencie|abandona|desconecta|finaliza|termina|reinicia|envia|envie|reenvia|manda|publica|publique|compra|compre|aprueba|apruebe|acepta|acepte|reserva|reserve|invita|"
+    r"denuncia|omitir|omite|deshacer|deshaz|revertir|suprimir|suprime|salir|cerrar|cierra|cierre|detener|deten|parar|restablecer|compartir|comparte|comparta|pagar|paga|pague|pedir|pedido|realizar|"
+    r"suscribir(?:se|me|te)?|suscribete|confirmar|confirma|confirme|firmar|"
+    r"tod[oa]s?|siempre|permanentemente|definitivamente|y|como|copia\w*|despues|luego|tarde|otr[oa]s?|lugar" + "".join(f"|{s}" for s in sorted(_LACZY_ES)))
 ODDZIELA = re.compile(r"(?:(?<!\s)\s+)?[,;|•·(\[\n]\s*|:\s+|(?<!\s)\s+[-\N{EN DASH}\N{EM DASH}]\s+")   # po takim znaku zaczyna się dopisek, a nie dalszy ciąg nazwy
-NIE_WYSZLO = re.compile(r"\b(?:nie|bez|brak\w*|blad\w*|bled\w*|error\w*|fail\w*|not|no|problem\w*|niepowodz\w*|nieuda\w*|odrzuc\w*|przerwan\w*|anulowan\w*|cancel\w*|czeka\w*|oczekuj\w*|pending)\b")
-ZAPRZECZENIA = {"nie", "don", "dont", "not", "no", "never", "nigdy", "anuluj", "cancel", "cofnij", "undo", "nicht", "non", "ne"}
+NIE_WYSZLO = re.compile(r"\b(?:nie|bez|brak\w*|blad\w*|bled\w*|error\w*|fail\w*|not|no|problem\w*|niepowodz\w*|nieuda\w*|odrzuc\w*|przerwan\w*|anulowan\w*|cancel\w*|czeka\w*|oczekuj\w*|pending|"
+                        r"unable|cannot|can t|couldn\w*|didn\w*|wasn\w*|isn\w*|without|wait\w*|reject\w*|declin\w*|denied|interrupt\w*|unsuccess\w*|incorrect\w*|invalid\w*|"
+                        r"sin|ningun\w*|fall[oa]\w*|fallid\w*|rechazad\w*|interrumpid\w*|anulad\w*|pendient\w*|espera|espere|esperar|esperando|imposible)\b")
+ZAPRZECZENIA = {"nie", "don", "dont", "not", "no", "never", "nigdy", "anuluj", "cancel", "cofnij", "undo", "nicht", "non", "ne",
+                "cannot", "didn", "couldn", "doesn", "isn", "wasn", "aren", "without", "sin", "nunca", "jamas", "ni", "cancelar", "cancela", "deshacer", "deshaz", "anular", "anula"}
 STOI_S, NAJDLUZEJ_S, PUSTO_S, LADUJE_S = 1.0, 3.0, 4.0, 8.0   # ekran bez zmian; ekran, który się rusza; brak okna; strona się wczytuje
 ZGADUJE_S = 0.7                # to samo co STOI_S, gdy model mógł nazwę tylko zgadnąć: zrzut powie mu więcej niż dalsze czekanie
 BEZ_ZMIAN_S = 1.5              # tyle czekamy, gdy ostatnia akcja jeszcze niczego nie zmieniła: okienko może dopiero nadchodzić
@@ -139,9 +154,20 @@ def dowodzi(napis: str, szukana: str) -> bool:
     return stopien(napis, szukana) >= DOKLADNA and not re.search(r"\d", n[len(c):]) and not NIE_WYSZLO.search(n[len(c):])
 
 
+def _formy(s: str) -> set[str]:
+    """Po angielsku i hiszpańsku końcówek jest mało: liczba mnoga, „-ing” i rodzaj. Reguła dla polskiego uznałaby „general” i „generate” za jedno."""
+    if len(s) < 4:
+        return {s}
+    formy = {s, *([s[:-3] + "y"] if s.endswith("ies") else []), *([s[:-2]] if s.endswith("es") else []), *([s[:-1]] if s.endswith("s") and not s.endswith("ss") else [])}
+    formy |= {k for f in formy if f.endswith("ing") and len(f) > 6 for k in (f[:-3], f[:-3] + "e", *([f[:-4]] if f[-4] == f[-5] else []))}
+    return {f for f in formy | {f[:-1] + "(o/a)" for f in formy if f[-1:] in "oa"} if len(f) > 3}
+
+
 def _koncowka(nazwa: str, szukana: str) -> bool:
     """Czy nazwy różnią się tylko końcówką pospolitego słowa („ogólna”, „ogólne”). Nazw własnych nie zgadujemy."""
     a, b = nazwa.split(), szukana.split()
+    if jezyk.J != "pl":
+        return len(a) == len(b) and all(norm(x) == norm(y) or y[:1].islower() and bool(_formy(norm(x)) & _formy(norm(y))) for x, y in zip(a, b))
 
     def to_samo(x, y):
         x, y, male = norm(x), norm(y), y[:1].islower()
@@ -427,7 +453,7 @@ def zmienione(a: Widok, b: Widok, bez=None, fokus: bool = True) -> bool:
 
 
 # Liczba, która rośnie sama: zegar, czas trwania, „2 min temu”. Inne (ilość w koszyku, numer strony, wynik) zmieniają się od czegoś.
-CZAS = re.compile(r"\d:\d\d|\d ?(?:s|sek\w*|sec\w*|m|min\w*|h|godz\w*|hours?|d|dni|days?|tyg\w*|weeks?)\b|\b(?:temu|ago)\b", re.I)
+CZAS = re.compile(r"\d:\d\d|\d ?(?:s|sek\w*|sec\w*|seg\w*|m|min\w*|h|godz\w*|hours?|d|dni|days?|tyg\w*|weeks?|horas?|d[ií]as?|sem(?:anas?)?)\b|\b(?:temu|ago|hace)\b", re.I)
 
 
 def liczby(w: Widok, bez=None) -> Counter:

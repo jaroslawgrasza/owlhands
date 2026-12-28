@@ -1,0 +1,102 @@
+{
+ "(dalszy ciąg nie dotarł)": {
+  "en": "(the rest got cut off)",
+  "es": "(el resto no ha llegado)"
+ },
+ "na koncie Soniox skończyły się środki": {
+  "en": "the Soniox account is out of credit",
+  "es": "la cuenta de Soniox se ha quedado sin saldo"
+ },
+ "Soniox nie przyjmuje mojego klucza": {
+  "en": "Soniox won’t accept my key",
+  "es": "Soniox no acepta mi clave"
+ },
+ "brak połączenia z rozpoznawaniem mowy": {
+  "en": "I can’t reach speech recognition",
+  "es": "no hay conexión con el reconocimiento de voz"
+ },
+ "Nie usłyszałam: {powod}.": {
+  "en": "I didn’t catch that: {powod}.",
+  "es": "No te he oído: {powod}."
+ },
+ "Mikrofon oddaje samą ciszę, więc nic nie słyszę: zamknięta klapa, wyciszone słuchawki albo brak zgody na mikrofon.": {
+  "en": "The microphone is only sending silence, so I can’t hear anything: the lid is closed, the headphones are muted, or I don’t have microphone permission.",
+  "es": "El micrófono solo envía silencio, así que no oigo nada: la tapa está cerrada, los auriculares están silenciados o me falta el permiso del micrófono."
+ },
+ "dźwięk przestał działać": {
+  "en": "the audio stopped working",
+  "es": "el sonido ha dejado de funcionar"
+ },
+ "Słucham.": {
+  "en": "I’m listening.",
+  "es": "Te escucho."
+ },
+ "Nie mogę rozmawiać: {powod}.": {
+  "en": "I can’t talk right now: {powod}.",
+  "es": "No puedo hablar ahora: {powod}."
+ },
+ "Rozmawiamy już godzinę, więc kończę. Możesz zacząć od nowa.": {
+  "en": "We’ve been talking for an hour, so I’m stopping here. You can start again.",
+  "es": "Llevamos una hora hablando, así que lo dejo aquí. Puedes empezar de nuevo."
+ },
+ "Nie udało się.": {
+  "en": "It didn’t work.",
+  "es": "No ha funcionado."
+ },
+ "Kończę rozmowę, bo jest cicho.": {
+  "en": "It’s quiet, so I’m ending the voice chat.",
+  "es": "Termino la conversación porque no oigo a nadie."
+ },
+ "Nie mam klucza do Soniox, więc nie mogę rozmawiać na głos.": {
+  "en": "I don’t have a Soniox key, so I can’t do voice chat.",
+  "es": "No tengo la clave de Soniox, así que no puedo conversar por voz."
+ },
+ "Na koncie Soniox skończyły się środki, więc nie mogę rozmawiać na głos.": {
+  "en": "The Soniox account is out of credit, so I can’t do voice chat.",
+  "es": "La cuenta de Soniox se ha quedado sin saldo, así que no puedo conversar por voz."
+ },
+ "Soniox nie przyjmuje mojego klucza, więc nie mogę rozmawiać na głos.": {
+  "en": "Soniox won’t accept my key, so I can’t do voice chat.",
+  "es": "Soniox no acepta mi clave, así que no puedo conversar por voz."
+ },
+ "Rozmowa się urwała. Dalej słucham tak jak zwykle.": {
+  "en": "The voice chat dropped. I’m still listening as usual.",
+  "es": "La conversación se ha cortado. Sigo escuchando como siempre."
+ },
+ "Mam to zrobić? Powiedz tak albo nie.": {
+  "en": "Should I do it? Say yes or no.",
+  "es": "¿Lo hago? Di sí o no."
+ },
+ "Nie wiem, co zrobić.": {
+  "en": "I don’t know what to do.",
+  "es": "No sé qué hacer."
+ },
+ "Nie robię.": {
+  "en": "I won’t do it.",
+  "es": "No lo hago."
+ },
+ "Gotowe.": {
+  "en": "Done.",
+  "es": "Listo."
+ },
+ "Nie mogę tego zrobić.": {
+  "en": "I can’t do that.",
+  "es": "No puedo hacer eso."
+ },
+ "Kręcę się w kółko, przerywam.": {
+  "en": "I’m going in circles, so I’m stopping.",
+  "es": "Estoy dando vueltas, así que paro."
+ },
+ "Za dużo kroków, przerywam.": {
+  "en": "Too many steps, so I’m stopping.",
+  "es": "Son demasiados pasos, así que paro."
+ },
+ "Przerwane.": {
+  "en": "Stopped.",
+  "es": "Detenido."
+ },
+ "Coś poszło nie tak.": {
+  "en": "Something went wrong.",
+  "es": "Algo ha salido mal."
+ }
+}

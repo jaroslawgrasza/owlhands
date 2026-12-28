@@ -32,7 +32,7 @@ final class Patrzenie: NSObject {
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(ekranZgasl), name: .init("com.apple.screenIsLocked"), object: nil)
         zegar = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             guard let self, Date().timeIntervalSince(ostatniGest) > Self.bezGestu else { return }
-            koniec("od godziny nie było żadnego gestu")
+            koniec(tr("od godziny nie było żadnego gestu"))
         }
     }
 
@@ -41,7 +41,7 @@ final class Patrzenie: NSObject {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             wzrok.rozgrzej()
             DispatchQueue.main.async { [self] in
-                do { try zrodlo.wlacz() } catch { koniec((error as? Klopot)?.co ?? "kamera nie chce się włączyć") }
+                do { try zrodlo.wlacz() } catch { koniec((error as? Klopot)?.co ?? tr("kamera nie chce się włączyć")) }
             }
         }
     }
@@ -58,7 +58,7 @@ final class Patrzenie: NSObject {
         wypisz(czas.merging(["t": "czas"]) { _, b in b })
         _exit(0)
     }
-    @objc private func ekranZgasl() { DispatchQueue.main.async { self.koniec("ekran zgasł") } }
+    @objc private func ekranZgasl() { DispatchQueue.main.async { self.koniec(tr("ekran zgasł")) } }
 
     // Kamera widzi prawą rękę po lewej stronie kadru, a Ty masz ją po prawej stronie ekranu.
     private func widze(_ t: Double, _ w: Wzrok.Widok) {
@@ -95,6 +95,7 @@ if a.count <= 1 {
     }
 }
 
+// „nie mam zgody na kamerę” zostaje po polsku w każdym języku: kamera.py poznaje po nim ten przypadek i mówi o nim własnym zdaniem.
 if a.count > 1 { patrzenie.zacznij() } else {
     switch AVCaptureDevice.authorizationStatus(for: .video) {
     case .authorized: patrzenie.zacznij()

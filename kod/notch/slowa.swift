@@ -263,9 +263,10 @@ struct Czytanie {
     }
 }
 
-// Jednoliterowe słowo nie zostaje na końcu wiersza.
+// Jednoliterowe słowo nie zostaje na końcu wiersza: po angielsku „a” i „I”, po hiszpańsku „a”, „e”, „o”, „u”, „y”.
+private let sierota = #"(?<=\s|^)(["# + wg(pl: "aiouwzAIOUWZ", en: "aAI", es: "aeouyAEOUY") + "]) "
 func sierotki(_ tekst: String) -> String {
-    tekst.replacingOccurrences(of: #"(?<=\s|^)([aiouwzAIOUWZ]) "#, with: "$1\u{00A0}", options: .regularExpression)
+    tekst.replacingOccurrences(of: sierota, with: "$1\u{00A0}", options: .regularExpression)
 }
 
 enum Napisy {
@@ -324,18 +325,45 @@ enum Napisy {
 
     // ---- gdzie wolno przerwać ----
 
-    static let spojniki: Set<String> = ["i", "oraz", "a", "ale", "lub", "albo", "czy", "że", "żeby", "bo", "więc", "gdy", "kiedy", "jeśli", "aż", "zanim",
-        "dopóki", "gdzie", "niż", "jak", "aby", "ponieważ", "dlatego", "czyli", "który", "która", "które", "którzy", "której", "którego", "którym", "których", "którą"]
-    static let przyimki: Set<String> = ["o", "u", "w", "z", "na", "do", "od", "po", "za", "ze", "we", "nad", "pod", "przed", "przez", "przy", "dla", "bez", "ku",
-        "między", "wśród", "podczas", "według", "wg", "mimo", "obok", "około"]
-    static let przyklejone: Set<String> = ["się", "mi", "ci", "go", "mu", "jej", "ich", "im", "ją", "je", "by"]
-    static let skroty: Set<String> = ["ok.", "np.", "nr", "ul.", "al.", "pl.", "os.", "godz.", "tj.", "tzn.", "tzw.", "m.in.", "dr", "prof.", "św.", "im.", "art.",
-        "ust.", "pkt", "str.", "min.", "sek.", "gen.", "inż.", "mgr", "tel.", "zob.", "por.", "tys.", "mln", "mld", "r.", "w.", "itd.", "itp."]
-    static let skrotyNaKoncu: Set<String> = ["tys.", "r.", "w.", "itd.", "itp.", "min.", "sek."]
+    // Po angielsku i hiszpańsku do przyimków należy wszystko, co czeka na swoje słowo: rodzajniki, zaimki przed rzeczownikiem, a po hiszpańsku też „se”, „lo” przed czasownikiem.
+    static let spojniki: Set<String> = wg(
+        pl: ["i", "oraz", "a", "ale", "lub", "albo", "czy", "że", "żeby", "bo", "więc", "gdy", "kiedy", "jeśli", "aż", "zanim",
+            "dopóki", "gdzie", "niż", "jak", "aby", "ponieważ", "dlatego", "czyli", "który", "która", "które", "którzy", "której", "którego", "którym", "których", "którą"],
+        en: ["and", "but", "or", "nor", "so", "if", "when", "whenever", "because", "that", "than", "as", "while", "until", "before", "after", "where", "which", "who", "whose",
+            "though", "although", "since", "unless", "whether", "how", "what", "why"],
+        es: ["y", "e", "o", "u", "ni", "pero", "sino", "que", "si", "cuando", "porque", "pues", "como", "mientras", "aunque", "donde", "cual", "cuyo", "cuya", "quien", "quienes",
+            "cuál", "cuándo", "dónde", "cómo", "quién", "qué"])
+    static let przyimki: Set<String> = wg(
+        pl: ["o", "u", "w", "z", "na", "do", "od", "po", "za", "ze", "we", "nad", "pod", "przed", "przez", "przy", "dla", "bez", "ku",
+            "między", "wśród", "podczas", "według", "wg", "mimo", "obok", "około"],
+        en: ["of", "in", "on", "at", "to", "for", "from", "with", "by", "about", "into", "onto", "over", "under", "between", "through", "during", "without", "within", "against",
+            "near", "around", "per", "via", "a", "an", "the", "my", "your", "his", "her", "its", "our", "their", "this", "these", "those", "i", "i’m", "i'm", "i’ll", "i'll"],
+        es: ["a", "ante", "bajo", "con", "contra", "de", "desde", "durante", "en", "entre", "hacia", "hasta", "para", "por", "según", "sin", "sobre", "tras", "al", "del",
+            "el", "la", "los", "las", "un", "una", "unos", "unas", "mi", "mis", "tu", "tus", "su", "sus", "este", "esta", "estos", "estas", "ese", "esa",
+            "se", "me", "te", "le", "les", "lo", "nos", "muy", "más"])
+    static let przeczenia: Set<String> = wg(
+        pl: ["nie"],
+        en: ["not", "no", "never", "don’t", "don't", "doesn’t", "doesn't", "didn’t", "didn't", "can’t", "can't", "won’t", "won't", "isn’t", "isn't", "aren’t", "aren't", "couldn’t", "couldn't"],
+        es: ["no", "nunca", "ya"])
+    static let przyklejone: Set<String> = wg(
+        pl: ["się", "mi", "ci", "go", "mu", "jej", "ich", "im", "ją", "je", "by"],
+        en: ["it", "me", "him", "them", "us", "up", "out", "off"],
+        es: [])
+    static let skroty: Set<String> = wg(
+        pl: ["ok.", "np.", "nr", "ul.", "al.", "pl.", "os.", "godz.", "tj.", "tzn.", "tzw.", "m.in.", "dr", "prof.", "św.", "im.", "art.",
+            "ust.", "pkt", "str.", "min.", "sek.", "gen.", "inż.", "mgr", "tel.", "zob.", "por.", "tys.", "mln", "mld", "r.", "w.", "itd.", "itp."],
+        en: ["mr.", "mrs.", "ms.", "mr", "mrs", "ms", "dr.", "dr", "prof.", "st.", "ave.", "rd.", "blvd.", "apt.", "e.g.", "i.e.", "vs.", "vs", "approx.", "fig.", "vol.", "ch.", "ext.",
+            "gen.", "sen.", "rep.", "no.", "nos.", "etc.", "a.m.", "p.m.", "min.", "sec.", "hr.", "inc.", "ltd.", "co.", "corp.", "jr.", "sr."],
+        es: ["sr.", "sra.", "srta.", "dr.", "dra.", "d.", "dña.", "prof.", "gral.", "sto.", "sta.", "av.", "avda.", "ctra.", "pza.", "núm.", "nº", "n.º", "pág.", "págs.", "p.", "ej.", "aprox.",
+            "tel.", "art.", "cap.", "vol.", "máx.", "mín.", "izq.", "dcha.", "etc.", "ud.", "uds.", "vd.", "vds.", "s.a.", "s.l.", "a.m.", "p.m.", "min.", "seg.", "h."])
+    static let skrotyNaKoncu: Set<String> = wg( // „no.” bywa numerem, ale przed wielką literą jest odpowiedzią
+        pl: ["tys.", "r.", "w.", "itd.", "itp.", "min.", "sek."],
+        en: ["no.", "etc.", "a.m.", "p.m.", "min.", "sec.", "hr.", "inc.", "ltd.", "co.", "corp.", "jr.", "sr."],
+        es: ["etc.", "ud.", "uds.", "vd.", "vds.", "s.a.", "s.l.", "a.m.", "p.m.", "min.", "seg.", "h."])
 
     // Ile kosztuje przerwanie między słowami: 0 to koniec zdania, a im wyżej, tym bardziej rozrywa myśl.
     static func przerwa(po slowo: String, przed nastepne: String, wCytacie: Bool = false) -> Double {
-        let cudzyslowy = CharacterSet(charactersIn: "„”\"()«»")
+        let cudzyslowy = CharacterSet(charactersIn: "„“”\"()«»¿¡")
         let ostatnie = slowo.split(separator: "\u{00A0}").last.map(String.init) ?? slowo
         let a = ostatnie.trimmingCharacters(in: cudzyslowy), b = (nastepne.split(separator: "\u{00A0}").first.map(String.init) ?? nastepne).trimmingCharacters(in: cudzyslowy)
         let am = a.lowercased(), bm = b.lowercased().trimmingCharacters(in: .punctuationCharacters)
@@ -352,7 +380,7 @@ enum Napisy {
         if let z = a.last, ";:".contains(z) { return 5 + w }
         if a.last == "," { return (spojniki.contains(bm) || przyimki.contains(bm) ? 8 : 12) + w }
         if bm.isEmpty || a == "-" { return a == "-" ? 60 : 12 + w }
-        if spojniki.contains(am) || przyimki.contains(am) || am == "nie" || skroty.contains(am) { return 70 }
+        if spojniki.contains(am) || przyimki.contains(am) || przeczenia.contains(am) || skroty.contains(am) { return 70 }
         if a.contains(where: \.isNumber) { return 50 }                              // liczba i to, co liczy
         if duza, a.first?.isUppercase == true { return 60 }                         // „Złota Chmielna Apartments”
         if przyklejone.contains(bm) || skroty.contains(b.lowercased()) { return 45 }
@@ -387,7 +415,8 @@ enum Napisy {
         let klucz = "\(ile)|\(font.pointSize)|\(font.fontName)|\(t)"
         if let gotowe = skrocone[klucz] { return gotowe }
         if skrocone.count > 200 { skrocone.removeAll() }
-        func domknij(_ s: String) -> String { s + "…" + (s.filter { $0 == "„" }.count > s.filter { $0 == "”" }.count ? "”" : "") }
+        let q = Jezyk.cudzyslow
+        func domknij(_ s: String) -> String { s + "…" + (s.filter { $0 == q.otwiera }.count > s.filter { $0 == q.zamyka }.count ? String(q.zamyka) : "") }
         var wynik = t
         if szer(t, font) > ile {
             var s: [String] = []
@@ -396,11 +425,11 @@ enum Napisy {
                 s.append(slowo)
             }
             while s.count > 1, let o = s.last?.trimmingCharacters(in: .punctuationCharacters).lowercased(),
-                  o.isEmpty || spojniki.contains(o) || przyimki.contains(o) || o == "nie" { s.removeLast() }
+                  o.isEmpty || spojniki.contains(o) || przyimki.contains(o) || przeczenia.contains(o) { s.removeLast() }
             var krotkie = s.joined(separator: " ")
             while let z = krotkie.last, ",;:-….".contains(z) { krotkie.removeLast() }
             if krotkie.isEmpty { // jedno słowo dłuższe niż wiersz
-                krotkie = potnij(t, font, max(0, ile - szer("…”", font)))[0]
+                krotkie = potnij(t, font, max(0, ile - szer("…" + String(q.zamyka), font)))[0]
                 while !krotkie.isEmpty, szer(domknij(krotkie), font) > ile { krotkie.removeLast() }
             }
             wynik = domknij(krotkie)
@@ -427,21 +456,21 @@ enum Napisy {
     static func wierszeMowy(_ tekst: String, naZywo: Bool) -> [String] { wierszeMowy(slyszane(tekst), naZywo: naZywo) }
     // Słowa tak, jak padły. Podyktowany adres bywa dłuższy niż wiersz: wtedy widać jego początek.
     static func slyszane(_ tekst: String) -> [String] {
-        let font = pismo(15)
-        return tekst.split(whereSeparator: \.isWhitespace).map(String.init).map { $0.count > 24 && szer("„\($0)”", font) > kolumna ? skroc($0, do: kolumna - szer("„”", font), font) : $0 }
+        let font = pismo(15), q = Jezyk.cudzyslow, luz = szer("\(q.otwiera)\(q.zamyka)", font)
+        return tekst.split(whereSeparator: \.isWhitespace).map(String.init).map { $0.count > 24 && szer("\(q.otwiera)\($0)\(q.zamyka)", font) > kolumna ? skroc($0, do: kolumna - luz, font) : $0 }
     }
     // Samotna litera („o”, „z”) nie zostaje na końcu wiersza. Cofnięta, gdy padnie następne słowo, przeskoczyłaby przez całą wyspę, więc od razu
     // zaczyna nowy wiersz, jeśli za nią i tak mało co się zmieści. W 1680 zdaniach z dziennika zostają tak 2 litery zamiast 53, a 4 zdania mają wiersz więcej.
-    private static let samotne: Set<String> = ["a", "i", "o", "u", "w", "z"], zaSamotna = 70.0
+    private static let samotne: Set<String> = wg(pl: ["a", "i", "o", "u", "w", "z"], en: ["a", "i"], es: ["a", "e", "o", "u", "y"]), zaSamotna = 70.0
     // zostaje: to słowo już zaczęło wiersz i ma na nim zostać.
     static func wierszeMowy(_ s: [String], naZywo: Bool, zostaje: (Int) -> Bool = { _ in false }) -> [String] {
-        let font = pismo(15)
+        let font = pismo(15), otwiera = String(Jezyk.cudzyslow.otwiera), zamyka = String(Jezyk.cudzyslow.zamyka)
         guard !s.isEmpty else { return [] }
-        var wiersze: [String] = [], w = "„"
+        var wiersze: [String] = [], w = otwiera
         for (i, slowo) in s.enumerated() {
-            let dalej = w + (w.isEmpty || w == "„" ? "" : " ") + slowo, zapas = kolumna - szer(dalej + "”", font)
-            if zapas < 0 || zapas < zaSamotna && samotne.contains(slowo.lowercased()) || zostaje(i), w != "„", !w.isEmpty { wiersze.append(w); w = slowo } else { w = dalej }
-            if i == s.count - 1 { wiersze.append(w + (naZywo ? "" : "”")) }
+            let dalej = w + (w.isEmpty || w == otwiera ? "" : " ") + slowo, zapas = kolumna - szer(dalej + zamyka, font)
+            if zapas < 0 || zapas < zaSamotna && samotne.contains(slowo.lowercased()) || zostaje(i), w != otwiera, !w.isEmpty { wiersze.append(w); w = slowo } else { w = dalej }
+            if i == s.count - 1 { wiersze.append(w + (naZywo ? "" : zamyka)) }
         }
         return wiersze
     }
@@ -458,14 +487,16 @@ enum Napisy {
     // Gdy Sowa już działa, w cytacie zostaje właściwe polecenie, najchętniej jego cała pierwsza część.
     static func cytat(_ tekst: String) -> String {
         let t = tekst.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-        let font = pismo(13)
-        func pasuje(_ fragment: String) -> Bool { szer("„\(fragment)”", font) <= kolumna }
+        let font = pismo(13), q = Jezyk.cudzyslow
+        func pasuje(_ fragment: String) -> Bool { szer("\(q.otwiera)\(fragment)\(q.zamyka)", font) <= kolumna }
         if pasuje(t) { return t }
-        let krotki = t.replacingOccurrences(of: #"(?i)^(?:sow[ao]|owl\s?hands)[,\s]+(?:czy\s+możesz\s+)?(?:proszę[,\s]+)?"#,
-                                             with: "", options: .regularExpression)
+        let zwrot = wg(pl: #"(?i)^(?:sow[ao]|owl\s?hands)[,\s]+(?:czy\s+możesz\s+)?(?:proszę[,\s]+)?"#,
+                       en: #"(?i)^(?:(?:hey|hi|ok|okay)[,\s]+)?owl\s?hands[,\s]+(?:(?:can|could|would|will)\s+you\s+)?(?:please[,\s]+)?"#,
+                       es: #"(?i)^(?:(?:oye|hola|ey|hey)[,\s]+)?owl\s?hands[,\s]+¿?(?:(?:puedes|podrías)\s+)?(?:por\s+favor[,\s]+)?"#)
+        let krotki = t.replacingOccurrences(of: zwrot, with: "", options: .regularExpression)
         if pasuje(krotki) { return krotki }
-        var wynik = skroc(krotki, do: kolumna - szer("„”", font), font)
-        while let z = wynik.last, "…”".contains(z) { wynik.removeLast() }
+        var wynik = skroc(krotki, do: kolumna - szer("\(q.otwiera)\(q.zamyka)", font), font)
+        while let z = wynik.last, z == "…" || z == q.zamyka { wynik.removeLast() }
         // Jeśli mieści się cała pierwsza część polecenia, kończymy na niej, a nie na „kiedy go…”.
         if let granica = wynik.lastIndex(where: { ",:;".contains($0) }),
            wynik.distance(from: wynik.startIndex, to: granica) >= wynik.count / 2 {
@@ -476,7 +507,8 @@ enum Napisy {
 
     static func akcja(_ tekst: String) -> String {
         let t = tekst.replacingOccurrences(of: "\n", with: " ")
-        if t.hasPrefix("Piszę "), t.count > 30 { return "Wpisuję tekst" }
+        // Wpisywany tekst stoi już tam, gdzie trafia, więc długi nie powtarza się na wyspie. Początek jest taki, jaki Python daje po przetłumaczeniu.
+        if wg(pl: ["Piszę "], en: ["Typing ", "Writing "], es: ["Escribo ", "Escribiendo "]).contains(where: t.hasPrefix), t.count > 30 { return tr("Wpisuję tekst") }
         return skroc(t, do: kolumna, pismo(16, .medium))
     }
 }

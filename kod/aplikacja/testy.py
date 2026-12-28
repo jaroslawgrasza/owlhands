@@ -51,7 +51,7 @@ def koniec(n, _):
     raise SystemExit(143)
 signal.signal(signal.SIGTERM, koniec)
 open("starty", "a").write(json.dumps({"pid": os.getpid(), "ppid": os.getppid(), "odpowiada": z, "folder": os.getcwd(), "aplikacja": os.environ.get("SOWA_APLIKACJA"),
-    "klucz": bool(os.environ.get("SONIOX_API_KEY")), "obce": [k for k in os.environ if k.startswith(("CLAUDE", "ANTHROPIC"))]}) + "\\n")
+    "klucz": bool(os.environ.get("SONIOX_API_KEY")), "jezyk": os.environ.get("OWLHANDS_JEZYK"), "utf8": sys.stdout.encoding, "obce": [k for k in os.environ if k.startswith(("CLAUDE", "ANTHROPIC"))]}) + "\\n")
 tryb = open("tryb").read()
 if tryb == "pada od razu": sys.exit(3)
 if tryb == "pada po chwili":
@@ -63,13 +63,16 @@ time.sleep(120)
 def starty(): return [json.loads(w) for w in (folder / "starty").read_text().splitlines()] if (folder / "starty").exists() else []
 def log(): return (folder / "dziennik/aplikacja.log").read_text() if (folder / "dziennik/aplikacja.log").exists() else ""
 def tryb(t): (folder / "tryb").write_text(t)
+def jezyk(t): (baza / "jezyk").write_text(t, "utf-8")
 def przod(): return subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()
 
 
 subprocess.run([str(TU / "zbuduj.sh"), str(baza)], check=True, env={**os.environ, "SOWA_FOLDER": str(folder), "SOWA_ID": "local.sowa.proba"}, stdout=subprocess.DEVNULL)
 APP = baza / "Owlhands.app"
-PROGRAM = str(APP / "Contents/MacOS/Sowa")
-def otworz(*arg): subprocess.run(["open", "-g", str(APP), "--args", "--proba", *arg], check=True)
+PROGRAM = str(APP / "Contents/MacOS/Owlhands")
+(baza / "pamiec.db").touch()   # pamięć jest, pliku z językiem nie ma: okienka po polsku. Prawdziwego wyboru próba nie czyta.
+SRODOWISKO = [x for z in (f"SOWA_PAMIEC_PLIK={baza}/pamiec.db", "OWLHANDS_JEZYKI_MACA=en-GB pl-PL", "OWLHANDS_JEZYK=pl") for x in ("--env", z)]
+def otworz(*arg): subprocess.run(["open", "-g", *SRODOWISKO, str(APP), "--args", "--proba", *arg], check=True, stderr=subprocess.DEVNULL)   # otwierana drugi raz: open narzeka, że środowiska już nie zmieni
 def aplikacje(): return [int(p) for p in subprocess.run(["pgrep", "-f", "^" + PROGRAM], capture_output=True, text=True).stdout.split()]
 
 
@@ -87,7 +90,13 @@ try:
     sprawdz(s["klucz"], "klucz z ~/.zshrc dociera do Sowy", s)
     sprawdz(przod() == przedtem, "nie zabiera miejsca programowi użytkownika", (przedtem, przod()))
     otworz()
-    sprawdz(czekaj(lambda: "Zamknąć Sowę?" in log()) and len(starty()) == 1 and len(aplikacje()) == 1, "otwarta drugi raz pyta o zamknięcie, drugiej Sowy nie ma", log())
+    sprawdz(czekaj(lambda: "Zamknąć Owlhands?" in log()) and len(starty()) == 1 and len(aplikacje()) == 1, "otwarta drugi raz pyta o zamknięcie, drugiej Sowy nie ma", log())
+    for tresc, pytanie in (("en\n", "Quit Owlhands?"), ("es\n", "¿Cerrar Owlhands?"), ("klingoński", "Zamknąć Owlhands?")):
+        jezyk(tresc)
+        otworz()
+        sprawdz(czekaj(lambda: log().endswith(f"okienko: {pytanie}\n")) and len(starty()) == 1, f"plik „{tresc.strip()}” zmieniony, gdy działa: pyta „{pytanie}”", log()[-200:])
+    sprawdz(s["jezyk"] is None and s["utf8"].lower() == "utf-8", "Sowa dostaje UTF-8, a język wybiera sama", s)
+    jezyk("en\n")
     os.kill(a, signal.SIGTERM)
     sprawdz(czekaj(lambda: not zyje(a)) and not zyje(s["pid"]) and (folder / "posprzatane").read_text() == "x", "zamykana czeka, aż Sowa po sobie posprząta", log())
 
@@ -105,14 +114,15 @@ try:
     czekaj(lambda: not aplikacje())
     tryb("pada od razu")
     otworz()
-    sprawdz(czekaj(lambda: "zaraz po starcie" in log()) and czekaj(lambda: not aplikacje()) and len(starty()) == 5, "Sowa, która nie może wystartować, nie kręci się w kółko", (len(starty()), log()))
+    sprawdz(czekaj(lambda: "Owlhands quit right after starting." in log()) and czekaj(lambda: not aplikacje()) and len(starty()) == 5, "Sowa, która nie może wystartować, nie kręci się w kółko", (len(starty()), log()))
 
     tryb("dziala")
+    jezyk("es\n")
     obca = subprocess.Popen([str(folder / ".venv/bin/python"), "-u", "sowa2.py"], cwd=folder, start_new_session=True)
     czekaj(lambda: len(starty()) == 6)
     niewinna = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "-u", "sowa2.py"], cwd=baza)
     otworz()
-    sprawdz(czekaj(lambda: "poza aplikacją" in log()) and czekaj(lambda: not aplikacje()) and obca.poll() is None, "Sowy uruchomionej gdzie indziej nie zamyka bez pytania", log())
+    sprawdz(czekaj(lambda: "Owlhands ya está en marcha, iniciada fuera de la app." in log()) and czekaj(lambda: not aplikacje()) and obca.poll() is None, "Sowy uruchomionej gdzie indziej nie zamyka bez pytania", log())
     otworz("--zastap")
     sprawdz(czekaj(lambda: obca.poll() is not None and len(starty()) == 7), "z --zastap zajmuje jej miejsce", (len(starty()), log()))
     sprawdz(niewinna.poll() is None, "programu z innego folderu nie rusza")

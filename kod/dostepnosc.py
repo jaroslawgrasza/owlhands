@@ -15,6 +15,7 @@ import Quartz
 import hamulec
 import monitory
 import przod
+from jezyk import wg
 
 
 _zamek_nazw = threading.RLock()
@@ -51,10 +52,14 @@ ROLA_PL = {
     "AXTextField": "pole tekstowe", "AXSearchField": "pole wyszukiwania",
     "AXTextArea": "pole na dłuższy tekst", "AXSwitch": "przełącznik", "AXMenuItem": "pozycja menu", "AXSlider": "suwak",   # z drzewo.py
 }
-PODROLA_PL = {
-    "AXCloseButton": "czerwony przycisk zamykania okna", "AXMinimizeButton": "żółty przycisk minimalizacji okna",
-    "AXFullScreenButton": "zielony przycisk pełnego ekranu", "AXZoomButton": "zielony przycisk powiększenia okna",
+_PRZYCISKI_OKNA = {
+    "AXCloseButton": ("czerwony przycisk zamykania okna", "close window button (red)", "cerrar ventana (botón rojo)"),
+    "AXMinimizeButton": ("żółty przycisk minimalizacji okna", "minimize window button (yellow)", "minimizar ventana (botón amarillo)"),
+    "AXFullScreenButton": ("zielony przycisk pełnego ekranu", "full screen button (green)", "pantalla completa (botón verde)"),
+    "AXZoomButton": ("zielony przycisk powiększenia okna", "zoom window button (green)", "ampliar ventana (botón verde)"),
 }
+PODROLA_PL = {k: wg(pl=pl, en=en, es=es) for k, (pl, en, es) in _PRZYCISKI_OKNA.items()}
+NAZWY_PODROL = frozenset(n for nazwy in _PRZYCISKI_OKNA.values() for n in nazwy)      # w każdym języku: mapy na dysku mogły powstać przed zmianą języka
 
 
 def _atrybut(el, nazwa):
@@ -176,7 +181,7 @@ def okna_na_ekranie():
     return wynik
 
 
-PRZEZROCZYSTE = {"Dock", "Window Server", "Notification Centre", "Notification Center", "Centrum powiadomień", "wyspa"}
+PRZEZROCZYSTE = {"Dock", "Window Server", "Notification Centre", "Notification Center", "Centrum powiadomień", "Centro de notificaciones", "wyspa"}
 
 
 def na_gorze(pid, x, y, okna) -> int | None:

@@ -29,6 +29,7 @@ from PIL import Image
 
 import rece
 from dostepnosc import PODROLA_PL, PRZEZROCZYSTE, ROLA_PL, _atrybut, w_stronie
+from jezyk import t
 from oko import BrakObrazu
 
 # ---------- funkcje systemu ----------
@@ -1066,7 +1067,7 @@ def domyslny_przycisk(pid: int, wid: int) -> str:
     """Nazwa przycisku, który w tym oknie naciska Enter; pusta, gdy takiego nie ma."""
     okno = okno_ax(pid, wid)
     el = _atrybut(okno, "AXDefaultButton") if okno is not None else None
-    return (opisz(el)[0] or "bez nazwy") if el is not None else ""
+    return (opisz(el)[0] or t("bez nazwy")) if el is not None else ""
 
 
 def nazwa_w_punkcie(pid: int, wid: int, x: float, y: float) -> tuple[str, str]:

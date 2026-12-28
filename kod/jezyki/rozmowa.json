@@ -1,0 +1,446 @@
+{
+ "Błąd API {kod}.": {
+  "en": "API error {kod}.",
+  "es": "Error de la API {kod}."
+ },
+ "Claude chwilowo nie odpowiada. Powtórz za chwilę.": {
+  "en": "Claude isn’t responding right now. Try again in a moment.",
+  "es": "Claude no responde en este momento. Repítelo en un momento."
+ },
+ "Claude chwilowo nie odpowiada. Za chwilę powiedz „dokończ”.": {
+  "en": "Claude isn’t responding right now. In a moment, say “continue”.",
+  "es": "Claude no responde en este momento. En un momento, di «continúa»."
+ },
+ "Claude nie przyjął tej rozmowy. Zaczynam ją od nowa, powtórz.": {
+  "en": "Claude rejected this conversation. I’m starting it over, so please say that again.",
+  "es": "Claude no ha aceptado esta conversación. La empiezo de nuevo, repítelo."
+ },
+ "Coś poszło nie tak: {co}.": {
+  "en": "Something went wrong: {co}.",
+  "es": "Algo ha salido mal: {co}."
+ },
+ "Czekam, aż {co}": {
+  "en": "Waiting until {co}",
+  "es": "Espero a que {co}"
+ },
+ "Czekam, aż {co}.": {
+  "en": "Waiting until {co}.",
+  "es": "Espero a que {co}."
+ },
+ "Czytam całą listę": {
+  "en": "Reading the whole list",
+  "es": "Leo la lista entera"
+ },
+ "Czytam całą stronę": {
+  "en": "Reading the whole page",
+  "es": "Leo la página entera"
+ },
+ "Gotowe.": {
+  "en": "Done.",
+  "es": "Listo."
+ },
+ "Już nie czekam.": {
+  "en": "I’m not waiting anymore.",
+  "es": "Ya no espero."
+ },
+ "Kciuk tu nie wystarczy.": {
+  "en": "A thumbs-up isn’t enough here.",
+  "es": "Aquí no basta con el pulgar."
+ },
+ "Kciuk tu nie wystarczy. Powiedz tak albo nie.": {
+  "en": "A thumbs-up isn’t enough here. Say yes or no.",
+  "es": "Aquí no basta con el pulgar. Di sí o no."
+ },
+ "Klikam": {
+  "en": "Clicking",
+  "es": "Hago clic"
+ },
+ "Klikam dwa razy": {
+  "en": "Double-clicking",
+  "es": "Hago doble clic"
+ },
+ "Klikam dwa razy {co}": {
+  "en": "Double-clicking {co}",
+  "es": "Hago doble clic en {co}"
+ },
+ "Klikam {co}": {
+  "en": "Clicking {co}",
+  "es": "Hago clic en {co}"
+ },
+ "Klikam środkiem": {
+  "en": "Middle-clicking",
+  "es": "Clic central"
+ },
+ "Klikam środkiem {co}": {
+  "en": "Middle-clicking {co}",
+  "es": "Clic central en {co}"
+ },
+ "Kliknąć tutaj?": {
+  "en": "Click here?",
+  "es": "¿Hago clic aquí?"
+ },
+ "Kliknąć {co} przy {przy}?": {
+  "en": "Click {co} next to {przy}?",
+  "es": "¿Hago clic en {co}, junto a {przy}?"
+ },
+ "Kliknąć {co}?": {
+  "en": "Click {co}?",
+  "es": "¿Hago clic en {co}?"
+ },
+ "Kończę rozmowę na głos": {
+  "en": "Ending voice chat",
+  "es": "Termino la conversación por voz"
+ },
+ "Kręcę się w kółko i nie idzie mi dalej. Co mam zrobić?": {
+  "en": "I’m going in circles and can’t get any further. What should I do?",
+  "es": "Estoy dando vueltas y no avanzo. ¿Qué hago?"
+ },
+ "Limit abonamentu Claude się skończył.": {
+  "en": "You’ve hit your Claude plan limit.",
+  "es": "Has llegado al límite de tu plan de Claude."
+ },
+ "Limit abonamentu Claude się skończył. Wróci o {kiedy}.": {
+  "en": "You’ve hit your Claude plan limit. It resets at {kiedy}.",
+  "es": "Has llegado al límite de tu plan de Claude. Se renueva {kiedy}."
+ },
+ "Mac nie oddaje obrazu ekranu. Powtórz za chwilę.": {
+  "en": "Your Mac isn’t giving me a picture of the screen. Try again in a moment.",
+  "es": "Tu Mac no me da la imagen de la pantalla. Repítelo en un momento."
+ },
+ "Mam to zrobić?": {
+  "en": "Should I do it?",
+  "es": "¿Lo hago?"
+ },
+ "Możesz pokazać kciuk.": {
+  "en": "A thumbs-up works too.",
+  "es": "También puedes levantar el pulgar."
+ },
+ "Na sucho.": {
+  "en": "Dry run.",
+  "es": "Es solo una prueba."
+ },
+ "Nacisnąć {klawisze} w programie {gdzie}?": {
+  "en": "Press {klawisze} in {gdzie}?",
+  "es": "¿Pulso {klawisze} en {gdzie}?"
+ },
+ "Nacisnąć {klawisze}?": {
+  "en": "Press {klawisze}?",
+  "es": "¿Pulso {klawisze}?"
+ },
+ "Nie doczekałam się, aż {co}.": {
+  "en": "Time’s up, so I’m no longer waiting until {co}.",
+  "es": "Se acabó el tiempo y ya no espero a que {co}."
+ },
+ "Nie ma połączenia z modelem.": {
+  "en": "There’s no connection to the model.",
+  "es": "No hay conexión con el modelo."
+ },
+ "Nie mam dostępu do API. Zaloguj się: ant auth login.": {
+  "en": "I don’t have access to the API. Log in: ant auth login.",
+  "es": "No tengo acceso a la API. Inicia sesión: ant auth login."
+ },
+ "Nie mam dostępu do Claude. Wpisz w Terminalu: claude, i zaloguj się.": {
+  "en": "I don’t have access to Claude. In Terminal, type claude and log in.",
+  "es": "No tengo acceso a Claude. Escribe claude en Terminal e inicia sesión."
+ },
+ "Nie mogę tego zrobić.": {
+  "en": "I can’t do that.",
+  "es": "No puedo hacer eso."
+ },
+ "Nie usłyszałam: {powod}.": {
+  "en": "I didn’t catch that: {powod}.",
+  "es": "No te he oído: {powod}."
+ },
+ "Nie zdążyłam skończyć w limicie kroków.": {
+  "en": "I ran out of steps before I could finish.",
+  "es": "Me he quedado sin pasos antes de terminar."
+ },
+ "Odwołuję: {co}": {
+  "en": "Canceling: {co}",
+  "es": "Cancelo: {co}"
+ },
+ "Okna stoją inaczej": {
+  "en": "Windows rearranged",
+  "es": "Ventanas recolocadas"
+ },
+ "Okno {co} stoi inaczej": {
+  "en": "{co} window moved",
+  "es": "Ventana de {co} recolocada"
+ },
+ "Otwieram wynik agenta {co}": {
+  "en": "Opening the result from agent {co}",
+  "es": "Abro el resultado del agente {co}"
+ },
+ "Otwieram {co}": {
+  "en": "Opening {co}",
+  "es": "Abro {co}"
+ },
+ "Otworzyć {co}?": {
+  "en": "Open {co}?",
+  "es": "¿Abro {co}?"
+ },
+ "Piszę aplikację": {
+  "en": "Writing the app",
+  "es": "Programo la app"
+ },
+ "Piszę refleks": {
+  "en": "Writing the reflex",
+  "es": "Programo los reflejos"
+ },
+ "Piszę {co}": {
+  "en": "Typing {co}",
+  "es": "Escribo {co}"
+ },
+ "Powiedz „dokończ”, a do tego wrócę.": {
+  "en": "Say “continue” and I’ll get back to it.",
+  "es": "Di «continúa» y sigo con ello."
+ },
+ "Połączenie się urwało, próbuję jeszcze raz": {
+  "en": "Connection dropped, trying again",
+  "es": "Se ha cortado la conexión, lo intento otra vez"
+ },
+ "Prawy klik": {
+  "en": "Right-clicking",
+  "es": "Clic derecho"
+ },
+ "Prawy klik {co}": {
+  "en": "Right-clicking {co}",
+  "es": "Clic derecho en {co}"
+ },
+ "Przeciągam": {
+  "en": "Dragging",
+  "es": "Arrastro"
+ },
+ "Przestałam słyszeć. Włączam mikrofon jeszcze raz.": {
+  "en": "I stopped hearing you. Turning the microphone back on.",
+  "es": "He dejado de oírte. Vuelvo a activar el micrófono."
+ },
+ "Przewijam {dokad}": {
+  "en": "Scrolling {dokad}",
+  "es": "Me desplazo {dokad}"
+ },
+ "Przewinęłam niżej.": {
+  "en": "Scrolled down.",
+  "es": "He bajado."
+ },
+ "Przewinęłam wyżej.": {
+  "en": "Scrolled up.",
+  "es": "He subido."
+ },
+ "Przybliżam": {
+  "en": "Zooming in",
+  "es": "Amplío"
+ },
+ "Pyta o zgodę": {
+  "en": "Asking for permission",
+  "es": "Pide permiso"
+ },
+ "Robię dalej": {
+  "en": "Continuing",
+  "es": "Sigo con ello"
+ },
+ "Sesja": {
+  "en": "Session",
+  "es": "Sesión"
+ },
+ "Sprawdzam, czy wyszło": {
+  "en": "Checking if it worked",
+  "es": "Compruebo si ha salido bien"
+ },
+ "Stoi jak przedtem.": {
+  "en": "It’s back where it was.",
+  "es": "Vuelve a estar como antes."
+ },
+ "Straciłam połączenie i już nie czekam, aż {co}.": {
+  "en": "I lost the connection, so I’m no longer waiting until {co}.",
+  "es": "He perdido la conexión y ya no espero a que {co}."
+ },
+ "Słucham nagrania": {
+  "en": "Listening to the recording",
+  "es": "Escucho la grabación"
+ },
+ "Słucham {ile} s": {
+  "en": "Listening for {ile} s",
+  "es": "Escucho {ile} s"
+ },
+ "To zadanie się zapętliło, więc je przerwałam.": {
+  "en": "That task got stuck in a loop, so I stopped it.",
+  "es": "Esa tarea ha entrado en bucle, así que la he parado."
+ },
+ "Tryb auto włączony": {
+  "en": "Auto mode is on",
+  "es": "Modo automático activado"
+ },
+ "Ustawiam {co}": {
+  "en": "Arranging {co}",
+  "es": "Coloco {co}"
+ },
+ "Ustawiam {co} i {drugie}": {
+  "en": "Arranging {co} and {drugie}",
+  "es": "Coloco {co} y {drugie}"
+ },
+ "Wpisać {co} i nacisnąć {klawisze}?": {
+  "en": "Type {co} and press {klawisze}?",
+  "es": "¿Escribo {co} y pulso {klawisze}?"
+ },
+ "Wpisać {co}?": {
+  "en": "Type {co}?",
+  "es": "¿Escribo {co}?"
+ },
+ "Wpisuję coś, czego nie zapisuję": {
+  "en": "Typing something I won’t save",
+  "es": "Escribo algo que no guardo"
+ },
+ "Wpisuję hasło": {
+  "en": "Typing the password",
+  "es": "Escribo la contraseña"
+ },
+ "Wybrać {co} przy {przy}?": {
+  "en": "Choose {co} next to {przy}?",
+  "es": "¿Elijo {co}, junto a {przy}?"
+ },
+ "Wybrać {co}?": {
+  "en": "Choose {co}?",
+  "es": "¿Elijo {co}?"
+ },
+ "Wyciszam swój mikrofon": {
+  "en": "Muting my microphone",
+  "es": "Silencio mi micrófono"
+ },
+ "Wysłać to?": {
+  "en": "Send it?",
+  "es": "¿Lo envío?"
+ },
+ "Wyłączam kamerę do gestów": {
+  "en": "Turning off the gesture camera",
+  "es": "Apago la cámara de gestos"
+ },
+ "Wyłączam stałe widzenie ekranu": {
+  "en": "No longer watching the screen",
+  "es": "Dejo de mirar la pantalla"
+ },
+ "Wyłączam tryb auto": {
+  "en": "Turning off auto mode",
+  "es": "Desactivo el modo automático"
+ },
+ "Wyłączam wieści z sesji Claude'a": {
+  "en": "Turning off Claude session updates",
+  "es": "Desactivo los avisos de las sesiones de Claude"
+ },
+ "Włączam kamerę do gestów": {
+  "en": "Turning on the gesture camera",
+  "es": "Enciendo la cámara de gestos"
+ },
+ "Włączam rozmowę na głos": {
+  "en": "Starting voice chat",
+  "es": "Empiezo la conversación por voz"
+ },
+ "Włączam stałe widzenie ekranu": {
+  "en": "Watching the screen from now on",
+  "es": "Empiezo a mirar la pantalla"
+ },
+ "Włączam tryb auto": {
+  "en": "Turning on auto mode",
+  "es": "Activo el modo automático"
+ },
+ "Włączam wieści z sesji Claude'a": {
+  "en": "Turning on Claude session updates",
+  "es": "Activo los avisos de las sesiones de Claude"
+ },
+ "Zaczyna": {
+  "en": "Starting",
+  "es": "Empezando"
+ },
+ "Zamknąć {co}?": {
+  "en": "Quit {co}?",
+  "es": "¿Cierro {co}?"
+ },
+ "Zamykam {co}": {
+  "en": "Quitting {co}",
+  "es": "Cierro {co}"
+ },
+ "Zapisuję na później: {co}": {
+  "en": "Saving for later: {co}",
+  "es": "Guardo para luego: {co}"
+ },
+ "Zapisuję, na czym stoję": {
+  "en": "Noting where I left off",
+  "es": "Anoto por dónde voy"
+ },
+ "Zaplanowane na {kiedy}: {co}": {
+  "en": "Planned ({kiedy}): {co}",
+  "es": "En el plan ({kiedy}): {co}"
+ },
+ "Zapominam, co widziałam na ekranie": {
+  "en": "Forgetting what I saw on the screen",
+  "es": "Olvido lo que he visto en la pantalla"
+ },
+ "Zastanawiam się": {
+  "en": "Thinking",
+  "es": "Pensando"
+ },
+ "Zatrzymałam pracę w tle.": {
+  "en": "I stopped the background work.",
+  "es": "He parado el trabajo en segundo plano."
+ },
+ "Zaznaczam": {
+  "en": "Selecting",
+  "es": "Selecciono"
+ },
+ "Zaznaczam na ekranie": {
+  "en": "Marking it on the screen",
+  "es": "Lo marco en la pantalla"
+ },
+ "Zaznaczam {co}": {
+  "en": "Selecting {co}",
+  "es": "Selecciono {co}"
+ },
+ "Zlecam agentowi {co}": {
+  "en": "Handing this to an agent: {co}",
+  "es": "Se lo encargo a un agente: {co}"
+ },
+ "Zmieniam odtwarzanie": {
+  "en": "Changing playback",
+  "es": "Cambio la reproducción"
+ },
+ "Zmieniam, na co patrzę: {co}": {
+  "en": "Changing what I watch: {co}",
+  "es": "Cambio lo que miro: {co}"
+ },
+ "Zrobiłam to, ale nie zdążyłam sprawdzić, czy wyszło.": {
+  "en": "I did it, but didn’t get to check if it worked.",
+  "es": "Lo he hecho, pero no he podido comprobar si ha salido bien."
+ },
+ "nie wiadomo, co z tego wyszło.": {
+  "en": "I don’t know how it turned out.",
+  "es": "no sé cómo ha salido."
+ },
+ "przeczytałam całą stronę": {
+  "en": "I read the whole page",
+  "es": "he leído la página entera"
+ },
+ "przeczytałam listę do końca": {
+  "en": "I read the list to the end",
+  "es": "he leído la lista hasta el final"
+ },
+ "{ktora} z {ile}: {kto}": {
+  "en": "{ktora} of {ile}: {kto}",
+  "es": "{ktora} de {ile}: {kto}"
+ },
+ "Uruchomić w terminalu: {co}?": {
+  "en": "Run in the terminal: {co}?",
+  "es": "¿Ejecuto en el terminal: {co}?"
+ },
+ "Nacisnąć {klawisz} w terminalu?": {
+  "en": "Press {klawisz} in the terminal?",
+  "es": "¿Pulso {klawisz} en el terminal?"
+ },
+ "W tej linii stoi już: {co}": {
+  "en": "This line already has: {co}",
+  "es": "En esta línea ya hay: {co}"
+ },
+ "Nie widzę, czy coś w tej linii już stoi.": {
+  "en": "I can’t see whether there’s already something on this line.",
+  "es": "No veo si ya hay algo en esta línea."
+ }
+}

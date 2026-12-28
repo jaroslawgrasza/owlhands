@@ -16,12 +16,14 @@ import sqlite3
 import threading
 import time
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 
 from anthropic.tools import ToolError
 
 import ciaglosc
+import jezyk
 import linie
 import mapa
 import mozg
@@ -31,6 +33,7 @@ import pamiec
 import prace
 import sposoby
 import tajemnice
+from jezyk import J, t, wg
 from nazwy import norm
 
 MODEL = "claude-opus-5-6"
@@ -42,22 +45,28 @@ CISZA_S, CO_ILE_S, NARAZ = 60, 180, 6   # nauka: po takiej ciszy, nie częściej
 NAJRZADZIEJ_S = 3600                 # tyle najwyżej czeka następne pytanie, gdy model nie odpowiada
 ZALEGLYCH = 50                       # tyle zapisów czeka w pamięci na zajęty plik
 ZAMYKANIE_S = 2                      # tyle najwyżej czekają na niego przy zamykaniu Sowy
-LISTA = "Co pamięta Owlhands.txt"
+LISTY = "Co pamięta Owlhands.txt", "What Owlhands remembers.txt", "Lo que recuerda Owlhands.txt"   # po zmianie języka „zapomnij” kasuje też tę dawną
+LISTA = wg(pl=LISTY[0], en=LISTY[1], es=LISTY[2])
 TRAFIONA = re.compile(r"Kliknięte: „(.+)”\.")
 # Tylko to, czego nie ma już w rozmowie. „Ostatnia karta”, „jeszcze raz” i „w środku okna” dokładały wpisy, z których prawie żaden (3 z 14) nie dotyczył sprawy
-WSPOMINA = re.compile(r"\b(?:przed)?wczoraj\b|\bostatnio\b|\bwcze[sś]niej\b|\bpami[eę]tasz|\bkiedy[sś]\b|\b(?:we?|z|ze|od|do) (?:poniedzia[lł]|wtor|czwart|pi[aą]t)k(?:u|i|[oó]w)\b|"
-                      r"\bwe? (?:poniedzia[lł]|wtor|czwart|pi[aą]t)ek\b|\b(?:we?|z|ze|od|do) (?:[sś]rod(?:[eę]|y|zie)|sobo(?:t[eę]|ty|cie)|niedziel(?:[eę]|i))\b", re.I)
+WSPOMINA = re.compile(wg(pl=r"\b(?:przed)?wczoraj\b|\bostatnio\b|\bwcze[sś]niej\b|\bpami[eę]tasz|\bkiedy[sś]\b|\b(?:we?|z|ze|od|do) (?:poniedzia[lł]|wtor|czwart|pi[aą]t)k(?:u|i|[oó]w)\b|"
+                      r"\bwe? (?:poniedzia[lł]|wtor|czwart|pi[aą]t)ek\b|\b(?:we?|z|ze|od|do) (?:[sś]rod(?:[eę]|y|zie)|sobo(?:t[eę]|ty|cie)|niedziel(?:[eę]|i))\b",
+                         en=r"\b(?:yesterday|last (?:night|week|weekend|month|time)|(?:the )?other day|recently|lately|earlier|previously|\w+ ago|you remember|(?:on|last|from|since) (?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b",
+                         es=r"\b(?:ayer|anteayer|antier|anoche|(?:la )?semana pasada|(?:el )?mes pasado|(?:el )?otro d[ií]a|la (?:otra|[uú]ltima) vez|[uú]ltimamente|recientemente|hace (?:un|una|unos|unas|dos|tres|poco|mucho|\d+)|(?:te )?(?:acuerdas|acord[aá]s|recuerdas|record[aá]s)|"
+                            r"(?:el|los|del|desde el) (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?))\b"), re.I)
 
-POPRAWIA = re.compile(r"\W*(?:nie\b|[zź]le\b|pomy[lł]k|cofnij|anuluj|zostaw)", re.I)   # zaraz po drodze: nie o to chodziło
+POPRAWIA = re.compile(wg(pl=r"\W*(?:nie\b|[zź]le\b|pomy[lł]k|cofnij|anuluj|zostaw)", en=r"\W*(?:no\b|nope\b|not (?:that|this|what|like|the)\b|wrong|that['’]?s (?:not|wrong)|undo|cancel|stop\b|leave it|mistake|oops|i didn['’]?t)",
+                         es=r"\W*(?:no\b|mal\b|as[ií] no\b|es[eoa] no\b|incorrect|error|equivocad|(?:me|te) equivoc|deshaz|cancela|anula|par[aá]\b|d[eé]jal[oa])"), re.I)   # zaraz po drodze: nie o to chodziło
 POPRAWKA_S = 60
 
+_ZDANIE = wg(pl="", en=". Zapisuj po angielsku, bo w tym języku użytkownik mówi i czyta tę listę", es=". Zapisuj po hiszpańsku, bo w tym języku użytkownik mówi i czyta tę listę")
 OPIS_PAMIECI = """
 
 # Pamięć
 Pamiętasz użytkownika między rozmowami: fakty o nim i dziennik jego poleceń. Do tego służą linie, które nie ruszają ekranu:
-zapamiętaj ZDANIE       fakt, który przyda się za miesiąc: kto jest kim, jak użytkownik coś woli, co poprawił. Pisz, gdy o to prosi albo gdy Cię poprawia. Haseł i kodów nie zapamiętasz
+zapamiętaj ZDANIE       fakt, który przyda się za miesiąc: kto jest kim, jak użytkownik coś woli, co poprawił. Pisz, gdy o to prosi albo gdy Cię poprawia. Haseł i kodów nie zapamiętasz""" + _ZDANIE + """
 zapomnij NUMER          fakt o tym numerze; zapomnij drogę NUMER, gdy znana droga jest zła albo już niepotrzebna; zapomnij mapę, gdy ma zniknąć to, co wiesz o menu i przyciskach programów
-dziennik SŁOWA          wpisy z dziennika o tym, np. dziennik wczoraj faktura. Tylko gdy pyta o coś sprzed tej rozmowy albo do tego nawiązuje, a Ty tego nie widzisz
+dziennik SŁOWA          wpisy z dziennika o tym, np. """ + wg(pl="dziennik wczoraj faktura", en="dziennik yesterday invoice (starsze wpisy bywają po polsku: wtedy szukaj też polskimi słowami)", es="dziennik ayer factura (starsze wpisy bywają po polsku: wtedy szukaj też polskimi słowami)") + """. Tylko gdy pyta o coś sprzed tej rozmowy albo do tego nawiązuje, a Ty tego nie widzisz
 pokaż pamięć            otwiera użytkownikowi listę wszystkiego, co pamiętasz"""
 OPIS_DROG = """
 
@@ -93,14 +102,33 @@ def _bez_pamieci(b: Exception) -> ToolError:
 
 
 def wpis(w: pamiec.Wpis) -> str:
+    """Tak, jak czyta to model."""
     gdzie = ", ".join(filter(None, (w.aplikacja, w.strona)))
     kroki = "; ".join(w.akcje)
     return (f"[{time.strftime('%d.%m %H:%M', time.localtime(w.kiedy))}] „{w.polecenie}” -> " + (f"„{w.odpowiedz}”" if w.odpowiedz else w.stan) +
             (f" ({gdzie})" if gdzie else "") + (f"; kroki: {kroki[:300]}" if kroki else ""))
 
 
+def _czytelny(w: pamiec.Wpis) -> str:
+    """Ten sam wpis tak, jak czyta go użytkownik."""
+    if J == "pl":
+        return wpis(w)
+    kiedy, gdzie, kroki = datetime.fromtimestamp(w.kiedy), ", ".join(filter(None, (w.aplikacja, w.strona))), "; ".join(w.akcje)
+    stan = t("udane") if w.stan == "udane" else t("przerwane") if w.stan.startswith("przerwane") else t("nieudane")
+    return (f"[{jezyk.data(kiedy)}, {jezyk.godzina(kiedy)}] {_w_cudzyslowie(w.polecenie)} -> " + (_w_cudzyslowie(w.odpowiedz) if w.odpowiedz else stan) + (f" ({gdzie})" if gdzie else "") +
+            (f"; {t('kroki: {kroki}', kroki=kroki[:300])}" if kroki else ""))
+
+
 def pozycja(d: pamiec.Droga) -> str:
     return f"{d.numer}. {d.nazwa}" + (f" (tylko na {d.strona})" if d.strona else "") + "".join(f" | {p}" for p in d.parametry)
+
+
+_CUDZYSLOW = wg(pl="„”", en="“”", es="«»")
+_JUZ_W_CUDZYSLOWIE = wg(pl=("„", ":"), en=("„", "“", "\"", ":"), es=("„", "“", "«", "\"", ":"))
+
+
+def _w_cudzyslowie(tekst: str) -> str:
+    return _CUDZYSLOW[0] + tekst + _CUDZYSLOW[1]
 
 
 def _wstaw(tekst: str, wartosci: list[str]) -> str:
@@ -109,7 +137,7 @@ def _wstaw(tekst: str, wartosci: list[str]) -> str:
         if not 0 < int(m[1]) <= len(wartosci):
             return ""
         w = unquote(wartosci[int(m[1]) - 1])   # z adresu strony bywa „sklep%2Fbuty”
-        return w if tekst[:m.start()].rstrip().endswith(("„", ":")) else f"„{w}”"
+        return w if tekst[:m.start()].rstrip().endswith(_JUZ_W_CUDZYSLOWIE) else _w_cudzyslowie(w)
     return pamiec.MIEJSCE.sub(wartosc, tekst)
 
 
@@ -249,7 +277,8 @@ class Doswiadczenie:
                 raise ToolError("Tego nie zapisuję: haseł, kodów, kluczy, numerów kart i kont nie trzymam w pamięci. Powiedz to użytkownikowi.")
             return f"Zapamiętane jako {numer}."
         if nazwa in ("zapomnij", "zapomnij_mape"):
-            self.baza.plik.with_name(LISTA).unlink(missing_ok=True)   # wydrukowana lista też to pamięta
+            for lista in LISTY:
+                self.baza.plik.with_name(lista).unlink(missing_ok=True)   # wydrukowana lista też to pamięta
             if nazwa == "zapomnij_mape":
                 self.baza.zapomnij_mape()
                 self.znane_mapy.clear()
@@ -282,17 +311,21 @@ class Doswiadczenie:
         """Cała pamięć jako zwykły tekst, do przejrzenia."""
         b = self.baza
         drogi, fakty, wpisy, mapy, sposoby_ = b.drogi(), b.fakty(), b.dziennik(200)[::-1], b.mapy(), b.wszystkie_sposoby()
-        tekst = ["Co pamięta Owlhands", "", f"Fakty ({len(fakty)}). Żeby któryś usunąć, powiedz: zapomnij fakt i numer.",
-                 *(f"{f.numer}. {f.tekst}{' (tylko na teraz)' if f.rodzaj == pamiec.CHWILOWY else ''}" for f in fakty), "",
-                 f"Drogi ({len(drogi)}). Żeby którąś usunąć, powiedz: zapomnij drogę i numer."]
+        na_teraz, na_stronie = " " + t("(tylko na teraz)"), " " + t("(na jednej ze stron)")
+        tekst = [LISTA.removesuffix(".txt"), "", t("Fakty ({ile}). Żeby któryś usunąć, powiedz: zapomnij fakt i numer.", ile=len(fakty)),
+                 *(f"{f.numer}. {f.tekst}{na_teraz if f.rodzaj == pamiec.CHWILOWY else ''}" for f in fakty), "",
+                 t("Drogi ({ile}). Żeby którąś usunąć, powiedz: zapomnij drogę i numer.", ile=len(drogi))]
         for d in drogi:
-            stan = f"{'sprawdzona' if d.stan == pamiec.PEWNA else 'próbna'}, udana {d.udane} razy{', może ruszyć bez pytania modelu' if d.lagodna else ''}"
-            tekst += [f"{pozycja(d)}   ({stan})", *(f"      {k}" for k in d.kroki)]
-        tekst += ["", f"Programy i strony, których menu i przyciski zna ({len(mapy)}). Żeby to usunąć, powiedz: zapomnij mapę.", *mapy, "",
-                  f"Co gdzie pomaga, gdy zwykła droga zawodzi ({len(sposoby_)}). Znika razem z mapą.", *(f"{m.partition('|')[0]}{' (na jednej ze stron)' if '|' in m else ''}: {co}: {s}" for m, co, s in sposoby_), "", f"Zadań czeka na naukę: {len(b.kolejka_nauki(1000))}.", "",
-                  "Ostatnie polecenia", *map(wpis, wpisy), "", f"Wszystko leży w pliku {b.plik}. Skasowanie go kasuje całą pamięć."]
+            stan = ", ".join([t("sprawdzona") if d.stan == pamiec.PEWNA else t("próbna"), t("udana {ile} razy", ile=d.udane), *([t("może ruszyć bez pytania modelu")] if d.lagodna else [])])
+            tylko = " " + t("(tylko na {strona})", strona=d.strona) if d.strona else ""
+            tekst += [f"{d.numer}. {d.nazwa}{tylko}{''.join(f' | {p}' for p in d.parametry)}   ({stan})", *(f"      {k}" for k in d.kroki)]
+        tekst += ["", t("Programy i strony, których menu i przyciski zna ({ile}). Żeby to usunąć, powiedz: zapomnij mapę.", ile=len(mapy)), *mapy, "",
+                  t("Co gdzie pomaga, gdy zwykła droga zawodzi ({ile}). Znika razem z mapą.", ile=len(sposoby_)),
+                  *(f"{m.partition('|')[0]}{na_stronie if '|' in m else ''}: {sposoby.dla_czlowieka(co)}: {sposoby.dla_czlowieka(s)}" for m, co, s in sposoby_), "",
+                  t("Zadań czeka na naukę: {ile}.", ile=len(b.kolejka_nauki(1000))), "",
+                  t("Ostatnie polecenia"), *map(_czytelny, wpisy), "", t("Wszystko leży w pliku {plik}. Skasowanie go kasuje całą pamięć.", plik=b.plik)]
         if odlozone := sorted(p.name for p in b.plik.parent.glob(f"{b.plik.name}.uszkodzona-*")):
-            tekst += ["Obok leżą uszkodzone kopie, które same znikną po miesiącu:", *odlozone]
+            tekst += [t("Obok leżą uszkodzone kopie, które same znikną po miesiącu:"), *odlozone]
         plik = b.plik.with_name(LISTA)
         plik.touch(mode=0o600)
         os.chmod(plik, 0o600)
@@ -346,8 +379,9 @@ class Doswiadczenie:
         else:
             self._na_miejsce(wyk, d)
         z.slad.droga, z.slad.doszla = (numer, wartosci, z.slad.wiadomosc), False   # poprzednia droga z tego zadania mogła dojść, ta jeszcze nie
-        self.sowa.pokaz_akcje(z, _wstaw(d.nazwa, wartosci))
-        z.w_drodze, zrobione, nazwane, pn.slepo = d.nazwa, [], list(wartosci), False
+        moja = d.jezyk == J   # nazwę i odpowiedź drogi poznanej w innym języku zna tylko model, a użytkownik widzi zwykłe zdania
+        self.sowa.pokaz_akcje(z, _wstaw(d.nazwa, wartosci) if moja else t("Robię to, co zwykle."))
+        z.w_drodze, zrobione, nazwane, pn.slepo = d.nazwa if moja else "", [], list(wartosci), False
         bylo, pn.scisle, gdzie = (pn.scisle, pn.s.miejsce), True, (d.aplikacja, d.strona)
         try:
             for i, (nazwa, dane) in enumerate(kroki):
@@ -375,7 +409,7 @@ class Doswiadczenie:
         z.slad.doszla, z.slad.slepa = True, pn.slepo
         z.pierwszy_raz = z.pierwszy_raz or d.stan != pamiec.PEWNA and not _sama_sprawdza(d)
         z.chwiejna = z.chwiejna or bool(d.pudla)
-        return _wstaw(d.odpowiedz, nazwane) or "Gotowe."
+        return moja and _wstaw(d.odpowiedz, nazwane) or t("Gotowe.")
 
     @staticmethod
     def _krok(wyk, nazwa: str, dane: dict) -> list[dict]:

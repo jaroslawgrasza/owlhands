@@ -17,12 +17,15 @@ import statistics
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Callable
 
+import jezyk
 import linie
 import priorytet
 import siec
 import wysilek
+from jezyk import t, wg
 
 BEZ_SKUTKU = 12   # tyle wiadomości z rzędu, z których nic nie wyszło, kończy polecenie. Ile ich jest razem, nie ma znaczenia: 27.12.2026 limit zatrzymał dema w połowie
 SPRAWDZONA = "Odpowiedź pokazana i sprawdzona."  # wynik „= …”, po którym nie ma już o co pytać modelu
@@ -36,22 +39,24 @@ URWANE = ("Twoją ostatnią wiadomość urwał program, żeby te słowa nie czek
           "co widać w wynikach akcji. Gdy te słowa niczego nie zmieniają, zrób resztę teraz.")
 DALEJ = "Pracuj dalej: zrób resztę polecenia."   # po linii „dalej”
 NIC_NIE_ROBI = {"pomyśl", "plan", "widget", "zakoncz"}
-ZAPETLONE = "To zadanie się zapętliło, więc je przerwałam."
+ZAPETLONE = t("To zadanie się zapętliło, więc je przerwałam.")
 JALOWE = 2        # tyle wiadomości z rzędu może się skończyć na „dalej” bez żadnej akcji
 SAMO_OK = re.compile(r"\W*(?:ok)?\W*", re.I)  # zdanie dla programu, nie dla użytkownika: nie może zastąpić prawdziwej odpowiedzi
 # Słowo, po którym następne zaczyna się wielką literą. Czy to koniec zdania, mówi dopiero konczy_zdanie(): razem w jednym wyrażeniu trwało to
 # pół sekundy na każdym kawałku odpowiedzi, w której był adres na 800 znaków (24.12.2026).
-PRZED_WIELKA = re.compile(r"""(?<!\S)(\S+)\s+(?=[^\sa-ząćęłńóśźż])""")
-SKROTY = set("ok np nr ul al pl os godz tj tzn tzw m.in dr prof św im art ust pkt str min sek gen inż mgr tel zob por tys mln mld r w itd itp s wg ks".split())
+PRZED_WIELKA = re.compile(r"""(?<!\S)(\S+)\s+(?=[^\sa-z""" + wg(pl="ąćęłńóśźż", en="", es="áéíóúüñ") + "])")
+SKROTY = set(wg(pl="ok np nr ul al pl os godz tj tzn tzw m.in dr prof św im art ust pkt str min sek gen inż mgr tel zob por tys mln mld r w itd itp s wg ks",
+                en="mr mrs ms dr prof st mt sr jr rev gen sen rep gov capt lt sgt vs e.g i.e eg ie etc approx dept est inc ltd corp co bros ave blvd rd apt fig vol p pp ed min sec hr hrs a.m p.m u.s u.k d.c ph.d nos jan feb mar apr jun jul aug sep sept oct nov dec",
+                es="sr sra srta sres dr dra dres prof profa d dña ud uds vd vds av avda c ctra pza núm nº n.º n.ª pág págs p pp art cap vol fig ed tel ext aprox máx mín min seg h etc ej p.ej vs st sta sto gral ing lic arq cía s.a s.l ee.uu a.m p.m a.c d.c").split())
 
 
 def konczy_zdanie(slowo: str) -> bool:
     """Kropka, pytajnik albo wykrzyknik na końcu, który nie należy do skrótu, liczby porządkowej ani inicjału."""
-    bez = slowo.rstrip('”")')
+    bez = slowo.rstrip('”")»')
     rdzen = bez.rstrip(".!?…")
     if rdzen == bez or not re.search(r"[^\W_]", rdzen):
         return False
-    rdzen, kropka = rdzen.lstrip('„"('), bez[len(rdzen)] == "."
+    rdzen, kropka = rdzen.lstrip('„"(“«¿¡'), bez[len(rdzen)] == "."
     return not (rdzen.lower() in SKROTY or kropka and re.fullmatch(r"\d{1,2}|[^\W\d_]", rdzen))
 
 
@@ -129,13 +134,15 @@ NIE_POMOZE = {"authentication_failed", "rate_limit", "billing_error"}   # przy t
 
 def opis_bledu(rodzaj: str | None, limit=None) -> str:
     if rodzaj == "authentication_failed":
-        return "Nie mam dostępu do Claude. Wpisz w Terminalu: claude, i zaloguj się."
+        return t("Nie mam dostępu do Claude. Wpisz w Terminalu: claude, i zaloguj się.")
     if rodzaj in ("rate_limit", "billing_error"):
         kiedy = getattr(limit, "resets_at", None)
-        return "Limit abonamentu Claude się skończył." + (f" Wróci o {time.strftime('%H:%M', time.localtime(kiedy))}." if kiedy else "")
+        if not kiedy:
+            return t("Limit abonamentu Claude się skończył.")
+        return t("Limit abonamentu Claude się skończył. Wróci o {kiedy}.", kiedy=wg(pl=(d := datetime.fromtimestamp(kiedy)).strftime("%H:%M"), en=jezyk.godzina(d), es=("a la " if d.hour == 1 else "a las ") + jezyk.godzina(d)))
     if rodzaj == "invalid_request":
-        return "Claude nie przyjął tej rozmowy. Zaczynam ją od nowa, powtórz."
-    return "Claude chwilowo nie odpowiada. Powtórz za chwilę."
+        return t("Claude nie przyjął tej rozmowy. Zaczynam ją od nowa, powtórz.")
+    return t("Claude chwilowo nie odpowiada. Powtórz za chwilę.")
 
 
 def opcje(model: str, effort: str, system: str, tools=(), **reszta):
@@ -844,7 +851,7 @@ class Mozg:
             elif t == "message_delta":
                 b.wyjscie = (e.get("usage") or {}).get("output_tokens") or 0
                 if (e.get("delta") or {}).get("stop_reason") == "refusal":
-                    b.tekst = "Nie mogę tego zrobić."
+                    b.tekst = jezyk.t("Nie mogę tego zrobić.")   # t to tutaj rodzaj zdarzenia
             elif t == "message_stop":
                 self.tokeny = b.wejscie + b.z_pamieci + b.wyjscie
                 if b.widget and self.na_plan:

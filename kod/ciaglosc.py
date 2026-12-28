@@ -8,6 +8,8 @@ a zamiana trwa ułamek sekundy. Kto się w tym czasie odezwie, dostaje odpowied�
 import os
 import time
 
+from linie import inaczej
+
 WLACZONA = os.environ.get("SOWA_CIAGLOSC", "1") != "0"
 # Świeża rozmowa to instrukcja i narzędzia, a one rosną: 27.12.2026 miała już 44-50 tysięcy tokenów. Zamiana ma sens dopiero, gdy trwająca jest od niej
 # wyraźnie dłuższa. Przy samym stałym progu 40 000 Owlhands w ciszy co cztery minuty zamieniała rozmowę na tak samo długą, 37 razy w jeden wieczór.
@@ -24,11 +26,12 @@ W_PRACY, W_PRACY_O = 240_000, 60_000
 W_PRACY_DOSC, W_ZADANIU = 280_000, 20_000   # od tylu skraca nawet wtedy, gdy właśnie odpowiada; tyle musi przybyć w samym zadaniu, bo dwa kliknięcia w długiej rozmowie nie są warte notatki
 PO_NIEPOWODZENIU_S = 60
 
-PROSBA = """[Program: ta rozmowa zrobiła się długa, więc zaraz zamienię ją na nową, krótszą. Nowa będzie znała listę poleceń tej sesji i Twoje \
+PROSBA = inaczej("""[Program: ta rozmowa zrobiła się długa, więc zaraz zamienię ją na nową, krótszą. Nowa będzie znała listę poleceń tej sesji i Twoje \
 odpowiedzi, ale nie zobaczy zrzutów ani szczegółów. Napisz dla niej notatkę: sam tekst, najwyżej 12 krótkich linii, bez żadnych akcji. Zapisz to, bez czego \
 następne zdanie użytkownika byłoby niezrozumiałe: nad czym teraz pracuje i na czym stanęło; co jest otwarte i gdzie; do czego może się odwołać \
 słowami „to”, „ten drugi”, „tamta strona” (nazwy, liczby i adresy, w kolejności z ekranu); co obiecałaś albo co czeka; co się nie udało i dlaczego. \
-Haseł, kodów i kluczy nie przepisuj. Użytkownik tej notatki nie zobaczy. Gdyby zamiast zamiany przyszło nowe polecenie, notatka jest już niepotrzebna.]"""
+Haseł, kodów i kluczy nie przepisuj. Użytkownik tej notatki nie zobaczy. Gdyby zamiast zamiany przyszło nowe polecenie, notatka jest już niepotrzebna.]""",
+                 ("„to”, „ten drugi”, „tamta strona”", "“it”, “the other one”, “that page”", "«eso», «el otro», «esa página»"))
 PROSBA_W_PRACY = """[Program: to zadanie trwa długo i rozmowa zrobiła się za długa, więc zaraz zamienię ją na nową i dokończysz je tam. Nowa dostanie \
 polecenie użytkownika, wszystko, co dopowiedział, listę zrobionych akcji i świeży zrzut, ale nie zobaczy poprzednich zrzutów, wyników ani szczegółów. Nic teraz nie rób. \
 Napisz dla siebie notatkę: sam tekst, najwyżej 20 krótkich linii, bez żadnych akcji. Zapisz: co jest zrobione i sprawdzone; co zostało, po kolei; co już wiesz o tym \

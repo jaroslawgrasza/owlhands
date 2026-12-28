@@ -8,11 +8,12 @@ import re
 import time
 
 import skroty
-from dostepnosc import PODROLA_PL
+from dostepnosc import NAZWY_PODROL
 from drzewo import PRZYCISKI
+from jezyk import wszystkie
 from nazwy import norm
 
-ZMIENNE = re.compile(r"\b(?:histori|history|zakladk|bookmark|ostatni|recent|okno\b|okna\b|window|uslug|services)")
+ZMIENNE = re.compile(r"\b" + wszystkie(r"histori|history|zakladk|bookmark|ostatni|recent|okno\b|okna\b|window|uslug|services", "favorites|favourites", "marcador|favorito|recient|ventana|servicio"))
 NAJDLUZSZA = 3000     # znaków menu w wiadomości
 WSZEDZIE_OD = 4       # w tylu programach naraz (i w co najmniej połowie znanych) pozycja menu przestaje cokolwiek mówić o jednym z nich
 NAZW = 60
@@ -108,6 +109,6 @@ def opis(baza, k: str, przyciski: bool) -> str:
     """Mapa jednej aplikacji dla modelu. przyciski: także stałe przyciski, gdy nie ma jej na wierzchu, więc nie widać ich na zrzucie."""
     menu = zloz(baza.menu(k), k, wszedzie(baza))
     czesci = [f"menu {menu}"] if menu else []
-    if przyciski and (nazwy := [n for n in baza.nazwy(k) if n not in PODROLA_PL.values()][:NAZW]):
+    if przyciski and (nazwy := [n for n in baza.nazwy(k) if n not in NAZWY_PODROL][:NAZW]):
         czesci.append("na ekranie zwykle są: " + ", ".join(f"„{n}”" for n in nazwy))
     return f"[Program: {k}: {'. '.join(czesci)}]" if czesci else ""

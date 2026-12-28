@@ -22,25 +22,52 @@ import time
 import urllib.parse
 from pathlib import Path
 
+import jezyk
 import refleks_rece as rr
 import refleks_rzeczy
+from jezyk import wszystkie
 from refleks_rece import Zle, gospodarz
 
 ODPOWIADA_S, WCZYTUJE_S, ODSWIEZA_CO_S = 2.0, 30.0, float(os.environ.get("DYZUR_ODSWIEZA_CO_S") or 15.0)
 PRZESZKOD = 3                 # tyle razy z rzędu strona chciała logowania albo sprawdzała, czy to człowiek: wtedy woła użytkownika
-WIAZE = re.compile(r"\b(?:zapis\w*|zarezerw\w*|rezerw\w*|dołącz\w*|dopisz\w*|zgłoś\w*|potwierd\w*|zatwierd\w*|\w*akcept\w*|zgadzam|zgoda|wy[śs]lij\w*|um[óo]w\w*|zam[óo]w\w*|kup\w*|zap[łl]a[ćc]\w*|usu[ńn]\w*|wypisz\w*|anuluj\w*|odwołaj\w*|"
+# Trzy wzory niżej czytają napisy ze strony, więc znają wszystkie języki naraz. Hiszpańskie formy są wypisane do końca: samo „elimin…” łapałoby „eliminacje”, a „compr…” „comprehensive”.
+WIAZE = re.compile(r"\b" + wszystkie(
+    r"zapis\w*|zarezerw\w*|rezerw\w*|dołącz\w*|dopisz\w*|zgłoś\w*|potwierd\w*|zatwierd\w*|\w*akcept\w*|zgadzam|zgoda|wy[śs]lij\w*|um[óo]w\w*|zam[óo]w\w*|kup\w*|zap[łl]a[ćc]\w*|usu[ńn]\w*|wypisz\w*|anuluj\w*|odwołaj\w*|"
                    r"zajmij\w*|bior[ęe]|weź|wezm\w*|odbierz\w*|przyjmij\w*|aktywuj\w*|subskryb\w*|wyloguj\w*|tak|book\w*|reserv\w*|enrol\w*|join|register|sign ?(?:up|out)|log ?out|apply|confirm|submit|accept|agree|yes|send|buy|pay|checkout|"
-                   r"order|delete|remove|cancel|claim|get|subscribe|unsubscribe|ok)\b", re.I)
-CIASTECZKA = re.compile(r"(?:tylko niezb[ęe]dne|odrzu[ćc] wszystk\w*|reject all|only necessary|necessary only|decline all)(?: (?:pliki )?(?:cookies?|ciasteczka))?", re.I)
-_CO = r"stron\w*|tydzień|tygodni\w*|miesiąc\w*|dzień|dni|rok|wynik\w*|termin\w*|zajęcia|godziny|page|week|month|day|year|results?|dates?|classes|times"
-_DNI = r"poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela|pon|pn|wt|śr|czw|cz|pt|sob|sb|niedz|nd|mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+                   r"order|delete|remove|cancel|claim|get|subscribe|unsubscribe|ok",
+    r"approve|activate|withdraw|unenrol\w*|redeem|purchase|donate|rsvp|schedule (?:an?|my|your|now|it|this|appointment|visit|call)|request (?:an?|my|your|now|access)|add to (?:my |your )?(?:cart|bag|basket)|place (?:an? |my |your )?(?:order|bid)",
+    r"inscr[ií]b\w*|inscripci[oó]n\w*|matric[uú]l\w*|matr[ií]cul\w*|ap[uú]nt(?:ar\w*|a|o|e|ate|ame|arme|ese)|[uú]nete|unir(?:me|se|te)?|[uú]nase|conf[ií]rm(?:ar\w*|al[oa]s?|o|a|e|en)|ac[eé]pt\w*|de acuerdo|sí|^si$|"
+    r"env[ií](?:ar\w*|os?|é|en|emos|[ae](?:me|nos|se|les?)?(?:l[oa]s?)?)|m[aá]nd(?:ar\w*|o|[ae](?:me|nos|se|les?)?(?:l[oa]s?)?)|c[oó]mpr(?:ar\w*|al[oa]s?|as?|o|e|en)|p[aá]g(?:ar\w*|al[oa]s?|os?|a|ue|uel[oa]s?|uen)|"
+    r"ped(?:ir\w*|idos?)|p[ií]d(?:e|a|o|el[oa]s?|al[oa]s?)|solic[ií]t(?:ar\w*|al[oa]s?|a|e|o|ud|udes)|elim[ií]n(?:ar\w*|al[oa]s?|a|e|o|en)|b[oó]rr(?:ar\w*|al[oa]s?|a|e|o|en)|quit(?:ar\w*|a|e)|canc[eé]l(?:ar\w*|al[oa]s?|a|e|o|en)|"
+    r"an[uú]l(?:ar\w*|al[oa]s?|a|e|o)|suscr[ií]\w*|reg[ií]str(?:ar\w*|ate|ese|ame|o|a|e)|(?:dar(?:me|te|se)?|date|dese|d[eé]se) de (?:alta|baja)|(?:cerrar|cierra|cierre) (?:la )?sesi[oó]n|desconectar\w*|"
+    r"obt(?:ener\w*|[eé]n|enga|engo)|cons[ií]g(?:ue|a|uel[oa]s?)|conseguir\w*|canj(?:ear\w*|ea|ee)|finaliz(?:ar\w*|a|e)|tramit(?:ar\w*|a|e)|contrat(?:ar\w*|a|e)|act[ií]v(?:ar\w*|al[oa]s?|a)|activaci[oó]n|retir(?:ar\w*|a|o)|"
+    r"añad\w*|agr[eé]g\w*|don(?:ar\w*|a|aci[oó]n)|autor[ií][cz]\w*|apr(?:obar\w*|ueb\w*)|perm[ií]t(?:ir\w*|o|e|a)|firmar\w*|firma (?:aqu[ií]|ahora|el|la|tu)|agend(?:ar\w*|a|e) (?:una?|tu|mi|cita|ahora|visita|clase)|quiero (?:ir|participar|asistir)|asistir\w*") + r"\b", re.I)
+# Zwalnia z pytania, więc musi samo mówić o ciasteczkach albo o „tylko niezbędnych”. Ogólne „refuse all”, „continue without accepting”, „rechazar todo” bywają odmową czegoś innego i idą zwykłą drogą.
+CIASTECZKA = re.compile(r"(?:tylko niezb[ęe]dne|odrzu[ćc] wszystk\w*|reject all|only necessary|necessary only|decline all)(?: (?:pliki )?(?:cookies?|ciasteczka))?|" + wszystkie(
+    pl="",
+    en=r"(?:accept |use |allow )?only (?:strictly )?(?:necessary|essential)(?: cookies)?|(?:accept |use |allow )?(?:strictly )?(?:necessary|essential) (?:cookies )?only|(?:reject|refuse|decline) (?:all |optional |additional |non-essential )?cookies",
+    es=r"(?:aceptar |usar |permitir )?(?:s[oó]lo|[uú]nicamente) (?:las )?(?:cookies )?(?:estrictamente )?(?:necesarias|esenciales|imprescindibles)|(?:cookies )?(?:necesarias|esenciales) (?:s[oó]lo|solamente|[uú]nicamente)|"
+       r"rechazar (?:todas )?(?:las )?cookies(?: opcionales)?"), re.I)
+_CO = wszystkie(r"stron\w*|tydzień|tygodni\w*|miesiąc\w*|dzień|dni|rok|wynik\w*|termin\w*|zajęcia|godziny|page|week|month|day|year|results?|dates?|classes|times",
+                r"pages|weeks|months|days|years|hours|sessions|timetable",
+                r"p[aá]ginas?|semanas?|mes(?:es)?|d[ií]as?|años?|resultados?|fechas?|clases|horarios?|horas?|sesiones")
+_DNI = wszystkie(r"poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela|pon|pn|wt|śr|czw|cz|pt|sob|sb|niedz|nd|mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday",
+                 r"tues|thur|thurs", r"lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lun|mar|mi[eé]|jue|vie|s[aá]b|dom")
+_KTORE_ES = r"siguientes?|pr[oó]xim[oa]s?|anterior(?:es)?|m[aá]s|tod[oa]s?|detalles?"
 # Jedyne przyciski, które dyżur naciska bez pytania: przeglądanie. Lista groźnych słów zawsze o jakimś zapomni („Umów wizytę”), więc zgody wymaga wszystko, czego tu nie ma.
-PRZEGLADA = re.compile(rf"(?:(?:pokaż|zobacz|wyświetl|show|view|see) )?(?:następn\w*|poprzedni\w*|next|prev(?:ious)?|więcej|more|wszystk\w*|all|{_CO}|szczegóły|details)(?: (?:{_CO}))?|"
-                       rf"dziś|dzisiaj|jutro|today|tomorrow|wróć|back|rozwiń|zwiń|expand|collapse|szukaj|search|filtr\w*|filters?|odśwież|refresh|reload|zamknij|close|menu|kalendarz|calendar|lista|list|x|(?:{_DNI})?[\d./ -]*", re.I)
+# Po hiszpańsku nie ma tu „actualizar” (bywa zapisem zmian) ani „recargar” (bywa doładowaniem konta).
+PRZEGLADA = re.compile(wszystkie(
+    rf"(?:(?:pokaż|zobacz|wyświetl|show|view|see) )?(?:następn\w*|poprzedni\w*|next|prev(?:ious)?|więcej|more|wszystk\w*|all|{_CO}|szczegóły|details)(?: (?:{_CO}))?|"
+    rf"dziś|dzisiaj|jutro|today|tomorrow|wróć|back|rozwiń|zwiń|expand|collapse|szukaj|search|filtr\w*|filters?|odśwież|refresh|reload|zamknij|close|menu|kalendarz|calendar|lista|list|x|(?:{_DNI})?[\d./ -]*",
+    r"(?:show|view|see) (?:less|details)|show less|go back|load more",
+    rf"(?:(?:ver|mostrar|muestra|consultar) )?(?:(?:el|la|los|las) )?(?:{_KTORE_ES}|{_CO})(?: (?:(?:el|la|los|las) )?(?:{_KTORE_ES}|{_CO}))?|ver menos|mostrar menos|cargar m[aá]s|"
+    r"hoy|mañana|volver(?: atr[aá]s)?|atr[aá]s|desplegar|plegar|expandir|contraer|buscar|filtros?|filtrar|refrescar|cerrar|men[uú]|calendario"), re.I)
 ZMIENILA_SIE = "strona zmieniła się w trakcie sprawdzania"
 TYLKO_KLIK = "W dyżurze przyciski naciska tylko klik(x, y)"
 NIEZNANE = "nie wiadomo, co tam jest, bo to miejsce nie ma nazwy. Klikaj w to, co ma napis (o.gdzie)"
 INNE = "w tym miejscu jest już co innego"
+NIE_TA = "to nie wygląda na tę rzecz, na którą była zgoda"
+NIE_WCZYTANA = ("nie ma internetu", "strona się nie wczytała")      # tak mówi pilnowanie/main.swift
 ZNANE_ODMOWY = ("nie udało się sprawdzić", ZMIENILA_SIE, "za dużo pytań do modelu naraz", "model nie odpowiedział", "model odpowiedział nie na temat")
 ZNAKI = {"space": " ", "return": "\r", "tab": "\t", "escape": chr(27), "delete": chr(127), "up": chr(0xF700), "down": chr(0xF701), "left": chr(0xF702), "right": chr(0xF703),
          "forwarddelete": chr(0xF728), "home": chr(0xF729), "end": chr(0xF72B), "pageup": chr(0xF72C), "pagedown": chr(0xF72D)}     # tak nazywa te klawisze AppKit
@@ -185,7 +212,7 @@ class Dyzur(rr.Nadzor):
             self._zanotuj(0, 0, d["czemu"])
             if d["prob"] in (4, 8):                 # po minucie i po kwadransie: krótkie przerwy w sieci nikogo nie obchodzą
                 self.nie_wczytana = True
-                self.powiedz(t="klopot", rodzaj="strona", powod=d["czemu"], **self.raport(podglad=True))
+                self.powiedz(t="klopot", rodzaj="strona", powod=jezyk.t(d["czemu"]), **self.raport(podglad=True))  # t: NIE_WCZYTANA
         elif self.p and t in ("uwaga", "okienko"):
             self._zanotuj(0, 0, "strona pokazała okienko, na które nikt nie odpowiedział" if t == "okienko" else d["tekst"])
             if t == "okienko":
@@ -251,7 +278,7 @@ class Dyzur(rr.Nadzor):
     def _rozdaj(self):
         super()._rozdaj()
         if self.p and self.rozumie.przeszkody >= PRZESZKOD > self.przeszkod:
-            self.powiedz(t="klopot", rodzaj="przeszkoda", powod=self.rozumie.przeszkoda, **self.raport(podglad=True))
+            self.powiedz(t="klopot", rodzaj="przeszkoda", powod=jezyk.t(self.rozumie.przeszkoda), **self.raport(podglad=True))  # t: PRZESZKODY
         elif self.p and self.przeszkod and not self.rozumie.przeszkody:
             self.powiedz(t="bez klopotu")
         self.przeszkod = self.rozumie.przeszkody
@@ -298,13 +325,13 @@ class Dyzur(rr.Nadzor):
             return self._zapisz(f"klik {round(x)},{round(y)}", kiedy, (x, y), "klik")
         z, host = self.p.d.get("zgoda") or {}, gospodarz(self.karta.adres)
         if not z:
-            return self._bez_zgody(nazwa, "nie ma na to zgody użytkownika")
+            return self._bez_zgody(nazwa, jezyk.t("nie ma na to zgody użytkownika"))
         if refleks_rzeczy.klucz(nazwa) != refleks_rzeczy.klucz(z["przycisk"]):
-            return self._bez_zgody(nazwa, f"zgoda była na „{z['przycisk']}”")
+            return self._bez_zgody(nazwa, jezyk.t("zgoda była na „{przycisk}”", przycisk=z["przycisk"]))
         if host != z["host"]:
-            return self._bez_zgody(nazwa, f"zgoda była na stronę {z['host']}, a teraz jest {host or 'nie wiadomo jaka'}")
+            return self._bez_zgody(nazwa, jezyk.t("zgoda była na stronę {dawna}, a teraz jest {teraz}", dawna=z["host"], teraz=host or jezyk.t("nie wiadomo jaka")))
         if time.time() > (z.get("do") or 0):
-            return self._bez_zgody(nazwa, "zgoda straciła ważność")
+            return self._bez_zgody(nazwa, jezyk.t("zgoda straciła ważność"))
         self.sprawdza = p = self.p
         self._zanotuj(0, 0, f"sprawdza „{nazwa[:60]}”, zanim naciśnie")
         threading.Thread(target=self._czy_to_ten, args=(p, z, nazwa, x, y), daemon=True).start()
@@ -327,7 +354,7 @@ class Dyzur(rr.Nadzor):
                     tak, czemu = self.rozumie.czy_ten(nazwa, z["co"], ramka, refleks_rzeczy.Widok(k[2], elementy, tekst, adres), z.get("od"))
         if not tak:
             print(f"dyżur: nie „{nazwa[:60]}”: {czemu}", file=sys.stderr, flush=True)      # do dziennika całe zdanie, dalej już nie: słowa modelu mogły wziąć się ze strony
-        self.do_klikniecia.append((p, z, tak, czemu if czemu in ZNANE_ODMOWY else "to nie wygląda na tę rzecz, na którą była zgoda", nazwa, x, y))
+        self.do_klikniecia.append((p, z, tak, czemu if czemu in ZNANE_ODMOWY else NIE_TA, nazwa, x, y))
         os.write(self.budzik_w, b"x")
 
     def _nacisnij_za_zgoda(self, p, z: dict, tak: bool, czemu: str, nazwa: str, x, y):
@@ -336,7 +363,7 @@ class Dyzur(rr.Nadzor):
         if self.p is not p or p.d.get("zgoda") is not z:      # w tym czasie przyszedł inny program albo inna zgoda: ocena była o tamtej
             return
         if not tak:
-            return self._bez_zgody(nazwa, czemu)
+            return self._bez_zgody(nazwa, jezyk.t(czemu))  # t: ZNANE_ODMOWY i NIE_TA
         d = p.d
         d["zgoda"] = None
         self.po_zapisie = p, lambda: threading.Thread(target=self._teraz, args=(p, d, z, nazwa, x, y), daemon=True).start()
@@ -356,7 +383,7 @@ class Dyzur(rr.Nadzor):
         if tak is False:                             # strona sama powiedziała, że nie kliknęła, więc zgoda jest dalej ważna
             d["zgoda"] = z
             self.powiedz(t="niezuzyta", nr=d.get("nr"), zgoda=z)
-            return self._bez_zgody(nazwa, ZMIENILA_SIE)
+            return self._bez_zgody(nazwa, jezyk.t("strona zmieniła się w trakcie sprawdzania"))
         self._zapisz(f"klik {round(x)},{round(y)}", 0, (x, y), "klik")
         self._zanotuj(0, 0, f"za zgodą użytkownika ({z['co'][:80]}) nacisnął „{nazwa[:60]}”" + ("" if tak else ", ale strona tego nie potwierdziła"))
         self.za(2.5, lambda: self.p is p and self.powiedz(t="nacisniete", przycisk=nazwa, pewne=bool(tak), **self.raport(podglad=True)), ruch=False)
@@ -366,7 +393,7 @@ class Dyzur(rr.Nadzor):
         klucz = f"zgoda {nazwa} {czemu}"
         if klucz not in self.p.mowil_o:             # raz: program zwykle próbuje w pętli
             self.p.mowil_o.add(klucz)
-            self.powiedz(t="klopot", rodzaj="zgoda", powod=f"nie nacisnęłam „{nazwa[:60]}”: {czemu}", **self.raport(podglad=True))
+            self.powiedz(t="klopot", rodzaj="zgoda", powod=jezyk.t("nie nacisnęłam „{co}”: {czemu}", co=nazwa[:60], czemu=czemu), **self.raport(podglad=True))
 
 
 def main():

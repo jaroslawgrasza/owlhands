@@ -25,6 +25,8 @@ import time
 import objc
 import Quartz
 
+from jezyk import t
+
 ROZMIAR = (1440, 900)
 NASZ = 0x5357  # po tym numerze producenta poznajemy ekrany innych agentów: nie są częścią układu użytkownika
 ZAMEK = os.path.join(tempfile.gettempdir(), "sowa-ekran.zamek")
@@ -148,7 +150,7 @@ class Monitor:
         o = klasy["CGVirtualDisplayDescriptor"].alloc().init()
         kolejka = ctypes.CDLL(None).dispatch_get_global_queue
         kolejka.restype, kolejka.argtypes = ctypes.c_void_p, (ctypes.c_long, ctypes.c_ulong)
-        o.setName_("Ekran Owlhands")
+        o.setName_(t("Ekran Owlhands"))      # widać go w Ustawieniach systemowych, w Monitorach
         o.setMaxPixelsWide_(szer)
         o.setMaxPixelsHigh_(wys)
         o.setSizeInMillimeters_((szer * CAL_MM, wys * CAL_MM))

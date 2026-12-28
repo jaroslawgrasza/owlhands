@@ -93,7 +93,7 @@ final class Minutnik: ZywyWidget {
     override func pobudka(_ widac: Bool) -> F? { gotowy ? nil : widac ? 0.2 : min(5, max(0.05, zostalo + 0.01)) }
     override var H: F { 158 }
     override var zywy: Bool { true }
-    override var opis: String { gotowy ? napisGotowe : "\(tytul), zostało \(czas)" }
+    override var opis: String { gotowy ? napisGotowe : tr("{tytul}, zostało {czas}", ["tytul": tytul, "czas": czas]) }
     var czas: String {
         let t = Int(ceil(zostalo - 0.001)), g = t / 3600
         return g > 0 ? String(format: "%d:%02d:%02d", g, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
@@ -105,7 +105,7 @@ final class Minutnik: ZywyWidget {
 
     init(_ nr: Int, _ tytul: String, _ sekundy: F, gotowe: String) {
         self.tytul = tytul; zostalo = max(1, sekundy); cale = max(1, sekundy)
-        napisGotowe = gotowe.isEmpty ? (tytul.isEmpty ? "Czas minął." : "\(tytul): gotowe.") : gotowe
+        napisGotowe = gotowe.isEmpty ? (tytul.isEmpty ? tr("Czas minął.") : tr("{tytul}: gotowe.", ["tytul": tytul])) : gotowe
         super.init(nr)
     }
     override func uplynelo(_ ile: F, _ s: Dziupla) {
@@ -213,8 +213,8 @@ final class Zdjecia: Widget {
     }
     private var maPodpis: Bool { zdjecia.count > 1 || !zdjecia[i].opis.isEmpty }
     override var H: F { 44 + pole.height + (maPodpis ? 46 : 22) }
-    override var opis: String { zdjecia[i].opis.isEmpty ? "Zdjęcie \(i + 1) z \(zdjecia.count)" : zdjecia[i].opis }
-    override var guziki: [(nr: Int, napis: String, pole: CGRect)] { zdjecia.count > 1 ? [(0, "Następne zdjęcie", CGRect(x: -pole.width / 2, y: 44, width: pole.width, height: pole.height))] : [] }
+    override var opis: String { zdjecia[i].opis.isEmpty ? tr("Zdjęcie {nr} z {ile}", ["nr": i + 1, "ile": zdjecia.count]) : zdjecia[i].opis }
+    override var guziki: [(nr: Int, napis: String, pole: CGRect)] { zdjecia.count > 1 ? [(0, tr("Następne zdjęcie"), CGRect(x: -pole.width / 2, y: 44, width: pole.width, height: pole.height))] : [] }
     override var zywy: Bool { na != nil || !u.stoi || !zdjecia[i].gotowe || !podpis.stoi || !przy.stoi || !brzeg.stoi || !dolP.stoi }
     init(_ nr: Int, _ z: [Zdjecie]) { zdjecia = z; for q in z { q.naWyspie(Self.miejsce(q.rozmiar)) }; podpis = Podmiana(z[0].opis); super.init(nr); brzeg.skok(W / 2 - 22); dolP.skok(66 + pole.height) }
     override func klik(_ q: Int, _ d: Dziupla) { nastepne(d.mysz.x < -pole.width / 6 ? -1 : 1, d) }

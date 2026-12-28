@@ -78,7 +78,7 @@ extension Dziupla {
         case .odp: if let odp { rysujOdpowiedz(p, odp) }
         case .pyta: rysujPytanie(p)
         case .decyzja: rysujDecyzje(p)
-        case .przerwane: let u = wchodzi(); p.z { p.a *= u; p.napis("Przerwane", Self.L, 47 + Tempo.skok * (1 - u), st: 16) }
+        case .przerwane: let u = wchodzi(); p.z { p.a *= u; p.napis(tr("Przerwane"), Self.L, 47 + Tempo.skok * (1 - u), st: 16) }
         case .widget: if let widget { p.z { p.a *= wchodzi(); widget.rysuj(p, self) } }
         case .skrzydla: rysujRzedy(p)
         case .panel: rysujPanel(p)
@@ -208,7 +208,7 @@ extension Dziupla {
                         }
                     }
                     p.c.addPath(Pedzel.zaokr(-sz / 2, -Self.gh / 2, sz, Self.gh, 14)); p.c.clip(); p.a *= ogr(1 - 3 * ro)
-                    p.napis("Ustawienia", ix + 19, 0)
+                    p.napis(tr("Ustawienia"), ix + 19, 0)
                 }
             }
         }
@@ -226,7 +226,7 @@ extension Dziupla {
             p.z {
                 p.a *= w
                 if k > 0.01 { p.plyta(-251, y - 14, 502, 44, 13, .biel(0.10 * k)) }
-                p.napis(Napisy.skroc(a.nazwa.isEmpty ? "Agent \(a.nr)" : a.nazwa, do: 400, Zlozony.pismo(15.5, .medium)), -218, y, st: 15.5, .biel(miedzy(1, 0.66, ogr(a.pt.x))))
+                p.napis(Napisy.skroc(a.nazwa.isEmpty ? tr("Agent {nr}", ["nr": a.nr]) : a.nazwa, do: 400, Zlozony.pismo(15.5, .medium)), -218, y, st: 15.5, .biel(miedzy(1, 0.66, ogr(a.pt.x))))
                 p.podmiana(a.krok, -218, y + 18, st: 13, waga: .regular, do: a.etapow > 0 ? 360 : 420, .biel(0.66))
                 p.z { p.a *= 1 - ogr(k); for j in 0..<a.etapow { p.kolo(236 - 9 * F(a.etapow - 1 - j), y + 8, j == a.etap ? 2.6 : 2.2, j <= a.etap ? .krem : .biel(0.24)) } }
                 p.iksik(230, y + 8, k, wcis && trzymana == .agentX(i) ? 1 : 0)
@@ -259,14 +259,28 @@ extension Dziupla {
             p.z {
                 p.a *= u; p.przesun(Self.przelX(i) + sz / 2, Self.przelY + Tempo.skok * (1 - u)); p.skaluj(1 - 0.03 * r.w.x)
                 p.plyta(-sz / 2, -19, sz, 38, 19, .biel(0.13 + 0.05 * r.n.x + 0.04 * r.w.x))
-                p.z { p.przesun(-sz / 2 + 19, 0); p.skaluj(1.35); Oczy(wzrok: CGPoint(x: wx.x * 0.6, y: wy.x * 0.6)).oko(w: p.c, strona: -1, powieka: ogr(r.p.x)) }
-                p.napis(r.nazwa, -sz / 2 + 35, 0, st: 14, .biel(miedzy(0.95, 0.60, ogr(r.p.x))))
+                rysujOkoZNazwa(p, r, -sz / 2 + 19)
+            }
+        }
+        // Języki to jeden wybór, a nie trzy przełączniki: leżą na wspólnej płytce, a otwarte jest na niej jedno oko.
+        let v = wchodzi(F(suwaki.count + 1))
+        if v > 0.01 {
+            p.z {
+                p.a *= v; p.przesun(0, Self.jezykY + Tempo.skok * (1 - v))
+                p.plyta(-243, -19, 486, 38, 19, .biel(0.13))
+                for (i, r) in jezyki.enumerated() {
+                    p.z {
+                        p.przesun(Self.jezykX(i) + Self.jezykW / 2, 0); p.skaluj(1 - 0.03 * r.w.x)
+                        p.plyta(-Self.jezykW / 2 + 3, -16, Self.jezykW - 6, 32, 16, .biel(0.09 * (1 - ogr(r.p.x)) + 0.05 * r.n.x + 0.04 * r.w.x))
+                        rysujOkoZNazwa(p, r, 9 - (25 + szer(r.nazwa, 14)) / 2)
+                    }
+                }
             }
         }
         // Nazwy stoją w linii z suwakami, a gdy któraś pora jest dłuższa („codziennie 8:00”), wszystkie razem ustępują jej miejsca.
         let nazwy = max(Self.tor.minX, -206 + (plany.map { min(150, szer($0.kiedy, 14.5, .medium)) }.max() ?? 0))
         for (i, q) in plany.enumerated() {
-            let u = wchodzi(F(suwaki.count + 1 + i)), a = u * ogr(q.a.x), y = q.y.x + Tempo.skok * (1 - u), n = q.n.x
+            let u = wchodzi(F(suwaki.count + 2 + i)), a = u * ogr(q.a.x), y = q.y.x + Tempo.skok * (1 - u), n = q.n.x
             if a <= 0.01 { continue }
             p.z {
                 p.a *= a
@@ -277,6 +291,11 @@ extension Dziupla {
                 p.iksik(230, y, n, wcis && trzymana == .planX(i) ? 1 : 0)
             }
         }
+    }
+
+    private func rysujOkoZNazwa(_ p: Pedzel, _ r: Przel, _ x: F) {
+        p.z { p.przesun(x, 0); p.skaluj(1.35); Oczy(wzrok: CGPoint(x: wx.x * 0.6, y: wy.x * 0.6)).oko(w: p.c, strona: -1, powieka: ogr(r.p.x)) }
+        p.napis(r.nazwa, x + 16, 0, st: 14, .biel(miedzy(0.95, 0.60, ogr(r.p.x))))
     }
 
     // ---------- słowa ----------
@@ -292,7 +311,7 @@ extension Dziupla {
         p.z {
             p.przesun(Self.L, 47); p.skaluj(miedzy(1, 13.0 / 15, k))
             let u0 = wejscie(T - zdanieOd, 0.20) * ogr(1 - pierwszy.x * 1.4)
-            if u0 > 0.01 { p.napis("„", -Slowo.kreska, -20 * pierwszy.x + 4 * (1 - u0), waga: .regular, .biel(miedzy(miedzy(0.50, 0.62, k), 1, zywo) * u0)) }
+            if u0 > 0.01 { p.napis(String(Jezyk.cudzyslow.otwiera), -Slowo.kreska, -20 * pierwszy.x + 4 * (1 - u0), waga: .regular, .biel(miedzy(miedzy(0.50, 0.62, k), 1, zywo) * u0)) }
             rysujKazde { s, u, dy in
                 // Wiersz, który odjeżdża, gaśnie u góry, a następny zapala się dopiero, gdy wjedzie na swoje miejsce: pod nim może już stać krok albo sam brzeg wyspy.
                 let ktory = F(s.rzad) - pierwszy.x, y = 20 * ktory, widac = ogr(1 + ktory * 1.4) * ogr(1 - (ktory - 1) * 1.8) * u
@@ -313,7 +332,7 @@ extension Dziupla {
         guard !cytat.isEmpty else { return }
         if wierszeMowy.count == 1 { let u = cytatStoi ? 1 : wchodzi(); p.z { p.a *= u; rysujSlowa(p, cytatStoi ? ogr(cyt.x) : 1) }; return }
         let u = wchodzi()
-        p.z { p.a *= u; p.napis("„" + cytat + "”", Self.L - szer("„", 13, .regular), 47 + Tempo.skok * (1 - u), st: 13, waga: .regular, .biel(0.62)) }
+        p.z { p.a *= u; let q = Jezyk.cudzyslow, otw = String(q.otwiera); p.napis(otw + cytat + String(q.zamyka), Self.L - szer(otw, 13, .regular), 47 + Tempo.skok * (1 - u), st: 13, waga: .regular, .biel(0.62)) }
     }
 
     // ---------- praca ----------
@@ -369,7 +388,7 @@ extension Dziupla {
         let u = wchodzi(4), n = guzNie, t = guzTak, o = Tempo.skok * (1 - u)
         p.z {
             p.a *= u
-            p.pigulka(n.minX, n.minY + o, n.width, 36, "Nie", nNie.x, wcNie.x); p.pigulka(t.minX, t.minY + o, t.width, 36, "Tak", nTak.x, wcTak.x, jasna: 1)
+            p.pigulka(n.minX, n.minY + o, n.width, 36, tr("Nie"), nNie.x, wcNie.x); p.pigulka(t.minX, t.minY + o, t.width, 36, tr("Tak"), nTak.x, wcTak.x, jasna: 1)
         }
     }
     // Wiadomość, o którą Sowa pyta, wygląda jak wiadomość. Po „Tak” odlatuje tam, dokąd lecą wysłane.
@@ -393,7 +412,7 @@ extension Dziupla {
         if u < 1 { p.z { p.a *= 1 - e * e; rysujDymek(p, miedzy(Self.L + w / 2, Self.R + 60, e), miedzy(pytDymekY + 7 + wysDymka / 2, 20, Foundation.pow(u, 1.4)), miedzy(1, 0.12, e), -0.10 * e) } }
     }
     private func rysujDecyzje(_ p: Pedzel) {
-        if zgoda == 0 { let u = wchodzi(); p.z { p.a *= u; p.napis("Dobrze, zostawiam.", Self.L, 50 + Tempo.skok * (1 - u), st: 16) } }
+        if zgoda == 0 { let u = wchodzi(); p.z { p.a *= u; p.napis(tr("Dobrze, zostawiam."), Self.L, 50 + Tempo.skok * (1 - u), st: 16) } }
     }
 
     // ---------- stopka ----------
@@ -424,7 +443,7 @@ extension Dziupla {
                 }
             case .robi, .plan: p.podmiana(robiTeraz, x + 20, y, st: 15, do: kol, .biel(0.92))
             case .odp: odp?.rysuj(p, x, y - wierszyStopki.x * 21, od: odStopki - zwlokaStopki, swieci: swieciOd, zegary: zegary)
-            case .przerwane: p.napis("Przerwane", x, y)
+            case .przerwane: p.napis(tr("Przerwane"), x, y)
             default: break
             }
         }
@@ -460,7 +479,7 @@ extension Dziupla {
         // Wiersz jedzie na krawędzi i sam odsłania to, co wchodzi nad niego: praca nie świeci przez jego słowa.
         if a > 0.01 { p.zaslon(od: goraCofki - 9, do_: goraCofki, a) }
         let wchlania = q.pamiec && q.etap == .mija, t = q.po // słowa wciąga światło, a światło wpada Sowie w oko
-        if q.etap == .cofa, q.po > 0.40 { p.z { p.a *= a; p.napis(q.potem.isEmpty ? (q.pamiec ? "Nie zapamiętuję." : "Cofnięte.") : q.potem, L, yo, st: 15) } }
+        if q.etap == .cofa, q.po > 0.40 { p.z { p.a *= a; p.napis(q.potem.isEmpty ? (q.pamiec ? tr("Nie zapamiętuję.") : tr("Cofnięte.")) : q.potem, L, yo, st: 15) } }
         else {
             let ile = q.pamiec ? Cofka.przed.count : 0, kolumna = R - L - w
             for (n, wiersz) in q.wiersze.enumerated() {

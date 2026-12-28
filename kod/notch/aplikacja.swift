@@ -182,7 +182,7 @@ final class MiniAplikacja: ZywyWidget {
     private func wejdzStrona() { if let v = nowa { nowa = nil; strona = v.wersja; ulozKlocki(v.klocki) } }
     private func napis(_ q: Any?) -> String {
         switch q {
-        case let n as NSNumber where CFGetTypeID(n) != CFBooleanGetTypeID(): return poPolsku(n.doubleValue)
+        case let n as NSNumber where CFGetTypeID(n) != CFBooleanGetTypeID(): return poLudzku(n.doubleValue)
         case let t as String: return sierotki(Napisy.oczysc(t))
         default: return ""
         }

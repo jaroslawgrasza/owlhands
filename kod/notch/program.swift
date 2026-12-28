@@ -151,10 +151,11 @@ private final class Silnik {
       g.pokaz = () => n('pokaz', '', 0);
       g.zamknij = () => n('zamknij', '', 0);
       g.dzwiek = t => n('dzwiek', tekst(t), 0);
+      const [tysiace, przecinek, odCyfr] = \(wg(pl: "[String.fromCharCode(160), ',', 4]", en: "[',', '.', 4]", es: "['.', ',', 5]"));
       g.liczba = (x, m) => { // po polsku: 1 234,50
         let [a, b] = Math.abs(x).toFixed(m === undefined ? (Math.round(x * 100) % 100 ? 2 : 0) : m).split('.'), t = '';
-        while (a.length > 3) { t = String.fromCharCode(160) + a.slice(-3) + t; a = a.slice(0, -3); }
-        return (x < 0 ? '-' : '') + a + t + (b ? ',' + b : '');
+        if (a.length >= odCyfr) while (a.length > 3) { t = tysiace + a.slice(-3) + t; a = a.slice(0, -3); }
+        return (x < 0 ? '-' : '') + a + t + (b ? przecinek + b : '');
       };
       // Zapis z tablicy też działa: przycisk z własnym poleceniem albo funkcją, a suwak, licznik, przełącznik i wybór związane nazwą z polem w stan.
       const poSwojemu = y => {

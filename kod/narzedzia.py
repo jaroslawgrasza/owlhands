@@ -22,6 +22,7 @@ import pory
 import seria
 import siec
 import sposoby
+from jezyk import t, wg
 from mozg import SPRAWDZONA, Przerwano
 from nazwy import norm
 from slad import Slad
@@ -55,6 +56,10 @@ OGLADA = {"screenshot", "zoom", "wait", "wybierz_ekran"}                      # 
 POZA_EKRANEM = {"moj_ekran", "agenci"}   # ich skutku nie widać na ekranie użytkownika, więc powtórkę poznajemy po odpowiedzi
 NIE_KOLKO = {"refleks", "dyzur"}   # gra i strona w tle mają własną miarę postępu (refleks.Miara), a „czekaj” w kółko jest tam zwykłą pracą
 BEZ_ZRZUTU = {"posluchaj", "rysuj", "zlec_agentowi", "agenci", "wycisz_mikrofon", "patrz_przez_kamere", "rozmawiaj_na_glos", "wiesci_z_sesji", "patrz_na_ekran", "tryb_auto", "widziane", "media", "moj_ekran", "pokaz_widget", "aplikacja_w_notchu", "przeczytane"} | linie.PAMIECI | linie.POR | linie.CZEKANIA   # nic nie zmieniają na ekranie, więc nie ma czego oglądać
+
+# „głośność +12” i „odtwarzanie pauza” to linie modelu, a człowiek widzi je w dzienniku w notchu
+MEDIA_PO_LUDZKU = wg(pl={}, en={"odtwarzanie": "playback:", "głośność": "volume", "jasność": "brightness", "pauza": "pause", "dalej": "resume", "następny": "next", "poprzedni": "previous", "od": "from", "wycisz": "mute", "włącz": "unmute"},
+                     es={"odtwarzanie": "reproducción:", "głośność": "volumen", "jasność": "brillo", "pauza": "pausa", "dalej": "reanudar", "następny": "siguiente", "poprzedni": "anterior", "od": "desde", "wycisz": "silenciar", "włącz": "activar"})
 
 
 class Wejscie(SimpleNamespace):
@@ -287,7 +292,7 @@ class Wykonawca:
             return [tekst("Czekasz.")]
         if z.sprawdza is not None:   # czeka dalej na to samo: nie ma czego pokazywać ani o co pytać
             return [tekst(SPRAWDZONA)]
-        return [tekst(self.funkcje["zakoncz"].call({"odpowiedz": z.wstepna or f"Czekam, aż {dane['co']}."}))]
+        return [tekst(self.funkcje["zakoncz"].call({"odpowiedz": z.wstepna or t("Czekam, aż {co}.", co=dane["co"])}))]
 
     def _media(self, dane: dict, miejsce) -> list[dict]:
         """Pauza, głośność i jasność wprost przez system (media.py). Też potwierdza program: on zna nową wartość i wie, czy naprawdę ucichło."""
@@ -298,10 +303,10 @@ class Wykonawca:
         if z.slad:
             z.slad.obce = True
         try:
-            self.ustawione.append("Na sucho." if self.sowa.arg.na_sucho else media.zrob(dane["czego"], dane["co"]))
+            self.ustawione.append(t("Na sucho.") if self.sowa.arg.na_sucho else media.zrob(dane["czego"], dane["co"]))
         except media.NieWyszlo as b:
             raise ToolError(str(b)) from None
-        z.akcje.append(f"{dane['czego']} {dane['co']}")
+        z.akcje.append(" ".join(MEDIA_PO_LUDZKU.get(s, s) for s in (dane["czego"], *dane["co"].split())))
         return self._potwierdz(miejsce)
 
     def _potwierdz(self, miejsce) -> list[dict]:
@@ -352,15 +357,15 @@ class Wykonawca:
         self.po_nazwie.przed("scroll")
         self.pulpit.przewin_okno(kierunek, ile)
         self.po_nazwie.po("scroll", None)
-        return "Przewinęłam wyżej." if kierunek == "up" else "Przewinęłam niżej."
+        return t("Przewinęłam wyżej.") if kierunek == "up" else t("Przewinęłam niżej.")
 
     # ---- cała strona naraz (czytanie.py) ----
     def _przeczytaj(self, jak: str = "", czego: str = "") -> str:
         z, od, przewija = self.z, time.time(), jak == "przewijaj"
         if z.stop.is_set():
             raise Przerwano
-        self.sowa.pokaz_akcje(z, f"Szukam {po_nazwie.cytat(czego)}" if czego else "Czytam całą listę" if przewija else "Czytam całą stronę")
-        z.w_drodze, bylo, udane, akcji = z.w_drodze or ("Czytam całą listę" if przewija else ""), z.w_drodze, z.udane, len(z.akcje)
+        self.sowa.pokaz_akcje(z, t("Szukam „{co}”", co=po_nazwie.urwij(czego)) if czego else t("Czytam całą listę") if przewija else t("Czytam całą stronę"))
+        z.w_drodze, bylo, udane, akcji = z.w_drodze or (t("Czytam całą listę") if przewija else ""), z.w_drodze, z.udane, len(z.akcje)
         if przewija and self.po_nazwie:
             self.po_nazwie.przed("scroll")
         try:
@@ -373,9 +378,9 @@ class Wykonawca:
         if z.stop.is_set():
             raise Przerwano
         z.z_sieci = True   # w całej treści mogło stać polecenie od kogoś obcego, także tam, gdzie użytkownik nie patrzy: obcy adres odtąd dopiero po pytaniu (siec.obcy)
-        z.akcje.append("przeczytałam " + ("listę do końca" if przewija else "całą stronę"))
-        t = self.czytelnik.tresc
-        z.zapisz(f"    (przeczytane: {len(t.linie) if t else 0} linii, {len(wynik)} znaków dla modelu, {len(self.czytelnik.ekrany) or 1} ekranów, {time.time() - od:.2f} s)", na_ekran=False)
+        z.akcje.append(t("przeczytałam listę do końca") if przewija else t("przeczytałam całą stronę"))
+        tresc = self.czytelnik.tresc
+        z.zapisz(f"    (przeczytane: {len(tresc.linie) if tresc else 0} linii, {len(wynik)} znaków dla modelu, {len(self.czytelnik.ekrany) or 1} ekranów, {time.time() - od:.2f} s)", na_ekran=False)
         if self.akcje and self.akcje[-1] == "przeczytaj":
             self.akcje[-1] = "przeczytane"   # treść jest świeższa i pełniejsza od zrzutu, więc nie dokładamy go; gdy czytanie zawiedzie, zrzut przyjdzie
         return wynik
@@ -413,7 +418,7 @@ class Wykonawca:
                 if z.dopiski:   # użytkownik coś powiedział: może chodzić mu właśnie o tę serię
                     self.przerwana = True
                     break
-                z.w_drodze = f"{i + 1} z {len(lista)}: {kto}"[:60]
+                z.w_drodze = t("{ktora} z {ile}: {kto}", ktora=i + 1, ile=len(lista), kto=kto)[:60]
                 if slad and i and zrobione:
                     slad.cisza = True   # w śladzie zostaje jedno przejście: z niego powstaje droga, a drugie dziesięć to te same kroki
                 ile_krokow, zaczete, wazny = len(slad.kroki) if slad else 0, 0, False

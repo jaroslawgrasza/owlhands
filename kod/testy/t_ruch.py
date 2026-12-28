@@ -17,6 +17,7 @@ from PIL import Image
 
 TU = Path(__file__).parent
 sys.path.insert(0, str(TU.parent))
+import jezyk  # noqa: E402
 import wyspa  # noqa: E402
 
 BLEDY = []
@@ -153,7 +154,7 @@ else:
     SCENY = [(n, s, t) for n, (s, t) in dane["sceny"].items()]
     sprawdz("sceny z życia Sowy", SCENY)
     # Stan ze starym zapisem nie rysuje nic, więc każda próba z nim przechodzi i niczego nie sprawdza. Dlatego każdy ma pokazać swoje słowo, a widget cokolwiek.
-    sprawdz("każdy stan i każdy widget coś pokazuje", [(s, w_czasie(s, 0.1) + [{"po": 1.9, "t": "ma", "tekst": dane["widac"][s]}], 1.95) for s in STANY if s != "pusto"]
+    sprawdz("każdy stan i każdy widget coś pokazuje", [(s, w_czasie(s, 0.1) + [{"po": 1.9, "t": "ma", "tekst": jezyk.t("Ustawienia") if s == "skrzydlaPuste" else dane["widac"][s]}], 1.95) for s in STANY if s != "pusto"]
             + [(n, [*s, {"po": t - 0.05, "t": "ma", "tekst": ""}], t) for n, s, t in dane["widgety"]])
     sprawdz("widgety napisane przez model", dane["widgety"])
     PARY = [(f"{a} -> {b}", w_czasie(a, 0.1) + w_czasie(b, 2.3, 200), 4.4) for a in STANY for b in STANY if a != b]

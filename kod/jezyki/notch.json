@@ -1,0 +1,342 @@
+{
+ "Zaczyna pracę": {
+  "en": "Getting started",
+  "es": "Empezando"
+ },
+ "Zapamiętuję:": {
+  "en": "I’ll remember:",
+  "es": "Voy a recordar:"
+ },
+ "Uczy się": {
+  "en": "Learns",
+  "es": "Aprende"
+ },
+ "Wieści z sesji": {
+  "en": "Session updates",
+  "es": "Sesiones"
+ },
+ "Dźwięki": {
+  "en": "Sounds",
+  "es": "Sonidos"
+ },
+ "Widzi ekran": {
+  "en": "Sees screen",
+  "es": "Ve la pantalla"
+ },
+ "Słuch": {
+  "en": "Hearing",
+  "es": "Oído"
+ },
+ "tylko głośno": {
+  "en": "loud voice only",
+  "es": "solo voz alta"
+ },
+ "zwykły głos": {
+  "en": "normal voice",
+  "es": "voz normal"
+ },
+ "cichy głos": {
+  "en": "quiet voice",
+  "es": "voz baja"
+ },
+ "nawet szept": {
+  "en": "even a whisper",
+  "es": "hasta un susurro"
+ },
+ "Cierpliwość": {
+  "en": "Patience",
+  "es": "Paciencia"
+ },
+ "Namysł": {
+  "en": "Thinking",
+  "es": "Reflexión"
+ },
+ "szybko": {
+  "en": "quick",
+  "es": "rápida"
+ },
+ "normalnie": {
+  "en": "normal",
+  "es": "normal"
+ },
+ "dłużej": {
+  "en": "a bit longer",
+  "es": "algo más larga"
+ },
+ "długo": {
+  "en": "long",
+  "es": "larga"
+ },
+ "najdłużej": {
+  "en": "longest",
+  "es": "la más larga"
+ },
+ "Ostrożność": {
+  "en": "Caution",
+  "es": "Cautela"
+ },
+ "tryb auto": {
+  "en": "auto mode",
+  "es": "modo automático"
+ },
+ "pyta przy ryzyku": {
+  "en": "asks when it’s risky",
+  "es": "pregunta ante riesgos"
+ },
+ "pyta przy zmianach": {
+  "en": "asks before changes",
+  "es": "pregunta ante cambios"
+ },
+ "pyta zawsze": {
+  "en": "always asks",
+  "es": "pregunta siempre"
+ },
+ "Głos": {
+  "en": "Voice",
+  "es": "Voz"
+ },
+ "Nie zapamiętuj": {
+  "en": "Forget it",
+  "es": "No lo recuerdes"
+ },
+ "Cofnij": {
+  "en": "Undo",
+  "es": "Deshacer"
+ },
+ "Zastanawiam się": {
+  "en": "Thinking",
+  "es": "Pensando"
+ },
+ "Wycisz mikrofon": {
+  "en": "Mute microphone",
+  "es": "Silenciar micrófono"
+ },
+ "Włącz mikrofon": {
+  "en": "Unmute microphone",
+  "es": "Activar micrófono"
+ },
+ "Wyłącz kamerę": {
+  "en": "Turn off camera",
+  "es": "Apagar cámara"
+ },
+ "Włącz kamerę": {
+  "en": "Turn on camera",
+  "es": "Encender cámara"
+ },
+ "Skończ rozmowę": {
+  "en": "End voice chat",
+  "es": "Terminar conversación"
+ },
+ "Zacznij rozmowę": {
+  "en": "Start voice chat",
+  "es": "Empezar conversación"
+ },
+ "Wycisz mikrofon Owlhands": {
+  "en": "Mute the Owlhands microphone",
+  "es": "Silenciar el micrófono de Owlhands"
+ },
+ "Mikrofon Owlhands jest wyciszony": {
+  "en": "The Owlhands microphone is muted",
+  "es": "El micrófono de Owlhands está silenciado"
+ },
+ "Wyłącz kamerę Owlhands": {
+  "en": "Turn off the Owlhands camera",
+  "es": "Apagar la cámara de Owlhands"
+ },
+ "Kamera Owlhands jest wyłączona": {
+  "en": "The Owlhands camera is off",
+  "es": "La cámara de Owlhands está apagada"
+ },
+ "Skończ rozmowę na głos z Owlhands": {
+  "en": "End the voice chat with Owlhands",
+  "es": "Terminar la conversación por voz con Owlhands"
+ },
+ "Rozmowa na głos z Owlhands jest wyłączona": {
+  "en": "Voice chat with Owlhands is off",
+  "es": "La conversación por voz con Owlhands está desactivada"
+ },
+ "Zamknij ustawienia Owlhands": {
+  "en": "Close Owlhands settings",
+  "es": "Cerrar los ajustes de Owlhands"
+ },
+ "Ustawienia Owlhands": {
+  "en": "Owlhands settings",
+  "es": "Ajustes de Owlhands"
+ },
+ "Ustawienia": {
+  "en": "Settings",
+  "es": "Ajustes"
+ },
+ "Usuń z planu: {kiedy}, {co}": {
+  "en": "Remove from the plan: {kiedy}, {co}",
+  "es": "Quitar del plan: {kiedy}, {co}"
+ },
+ "Zatrzymaj: {nazwa}. {krok}": {
+  "en": "Stop: {nazwa}. {krok}",
+  "es": "Detener: {nazwa}. {krok}"
+ },
+ "Przerwane": {
+  "en": "Stopped",
+  "es": "Detenido"
+ },
+ "Tak": {
+  "en": "Yes",
+  "es": "Sí"
+ },
+ "Nie": {
+  "en": "No",
+  "es": "No"
+ },
+ "Schowaj odpowiedź": {
+  "en": "Hide answer",
+  "es": "Ocultar respuesta"
+ },
+ "Przerwij": {
+  "en": "Stop",
+  "es": "Detener"
+ },
+ "Zamknij": {
+  "en": "Close",
+  "es": "Cerrar"
+ },
+ "Agent {nr}": {
+  "en": "Agent {nr}",
+  "es": "Agente {nr}"
+ },
+ "Dobrze, zostawiam.": {
+  "en": "Okay, I’ll leave it.",
+  "es": "Bien, lo dejo."
+ },
+ "Nie zapamiętuję.": {
+  "en": "Okay, I won’t remember it.",
+  "es": "Bien, no lo recordaré."
+ },
+ "Cofnięte.": {
+  "en": "Undone.",
+  "es": "Deshecho."
+ },
+ "Wpisuję tekst": {
+  "en": "Typing text",
+  "es": "Escribo texto"
+ },
+ "{nazwa}: mniej": {
+  "en": "{nazwa}: less",
+  "es": "{nazwa}: menos"
+ },
+ "{nazwa}: więcej": {
+  "en": "{nazwa}: more",
+  "es": "{nazwa}: más"
+ },
+ "zrobione": {
+  "en": "done",
+  "es": "hecho"
+ },
+ "włączone": {
+  "en": "on",
+  "es": "activado"
+ },
+ "wyłączone": {
+  "en": "off",
+  "es": "desactivado"
+ },
+ "{tytul}, zostało {czas}": {
+  "en": "{tytul}, {czas} left",
+  "es": "{tytul}, quedan {czas}"
+ },
+ "Czas minął.": {
+  "en": "Time’s up.",
+  "es": "Se acabó el tiempo."
+ },
+ "{tytul}: gotowe.": {
+  "en": "{tytul}: done.",
+  "es": "{tytul}: listo."
+ },
+ "Zdjęcie {nr} z {ile}": {
+  "en": "Picture {nr} of {ile}",
+  "es": "Imagen {nr} de {ile}"
+ },
+ "Następne zdjęcie": {
+  "en": "Next picture",
+  "es": "Siguiente imagen"
+ },
+ "tak": {
+  "en": "yes",
+  "es": "sí"
+ },
+ "nie": {
+  "en": "no",
+  "es": "no"
+ },
+ "Dyżur: {strona}": {
+  "en": "Watching {strona}",
+  "es": "Vigilando {strona}"
+ },
+ "Anuluj": {
+  "en": "Cancel",
+  "es": "Cancelar"
+ },
+ "nie ma internetu": {
+  "en": "there’s no internet",
+  "es": "no hay internet"
+ },
+ "strona się nie wczytała": {
+  "en": "the page didn’t load",
+  "es": "la página no se ha cargado"
+ },
+ "nie mam zgody na mikrofon": {
+  "en": "I don’t have permission to use the microphone",
+  "es": "no tengo permiso para usar el micrófono"
+ },
+ "mikrofon nie chce się włączyć": {
+  "en": "the microphone won’t turn on",
+  "es": "el micrófono no se enciende"
+ },
+ "nie widzę mikrofonu": {
+  "en": "I can’t find a microphone",
+  "es": "no encuentro ningún micrófono"
+ },
+ "urządzenie dźwiękowe ciągle się zmienia": {
+  "en": "the audio device keeps changing",
+  "es": "el dispositivo de audio no deja de cambiar"
+ },
+ "od godziny nie było żadnego gestu": {
+  "en": "there hasn’t been a gesture for an hour",
+  "es": "hace una hora que no hay ningún gesto"
+ },
+ "ekran zgasł": {
+  "en": "the screen went dark",
+  "es": "la pantalla se ha apagado"
+ },
+ "kamera nie chce się włączyć": {
+  "en": "the camera won’t turn on",
+  "es": "la cámara no se enciende"
+ },
+ "nie widzę kamery Maca": {
+  "en": "I can’t find the Mac’s camera",
+  "es": "no encuentro la cámara del Mac"
+ },
+ "klapa jest zamknięta": {
+  "en": "the lid is closed",
+  "es": "la tapa está cerrada"
+ },
+ "kamery używa inny program": {
+  "en": "another app is using the camera",
+  "es": "otra app está usando la cámara"
+ },
+ "kamerę wziął inny program": {
+  "en": "another app took over the camera",
+  "es": "otra app se ha quedado con la cámara"
+ },
+ "kamera przestała działać": {
+  "en": "the camera stopped working",
+  "es": "la cámara ha dejado de funcionar"
+ },
+ "kamera zniknęła": {
+  "en": "the camera is gone",
+  "es": "la cámara ha desaparecido"
+ },
+ "kamera nie podaje obrazu": {
+  "en": "the camera isn’t sending a picture",
+  "es": "la cámara no da imagen"
+ }
+}

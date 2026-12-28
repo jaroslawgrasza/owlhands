@@ -18,9 +18,53 @@ import AppKit
     private static func podaj(_ s: inout Stan, _ z: Stan.Zdarzenie...) -> [Stan.Krok] { z.flatMap { s.przyjmij($0) } }
 
     static func sprawdz() -> Bool {
+        Jezyk.teraz = { .pl }   // prawdziwego wyboru właściciela próba nie czyta
+        jezyki(); Jezyk.teraz = { .pl }
         stany(); starty(); konce(); ponowne(); zawszeZgodne(); poczatki(); wiadomosci(); czlowiek(); prawdziweMenu(); rysunek()
         print("\nBŁĘDY:", bledy.isEmpty ? "brak" : bledy.joined(separator: "; "))
         return bledy.isEmpty
+    }
+
+    // Wszystko, co ikona umie napisać, w każdym języku. Po polsku sprawdzają to dalsze próby.
+    private static func jezyki() {
+        func wszystko() -> [String] {
+            var s = Stan(), t: [String] = []
+            func zapamietaj() { t += [s.opis] + Pozycja.allCases.map(s.tytul) }
+            zapamietaj()
+            _ = podaj(&s, .program(true)); zapamietaj()
+            _ = podaj(&s, .proces(true), .mikrofon(true), .lacze(true)); zapamietaj()
+            _ = podaj(&s, .mikrofon(false)); zapamietaj()
+            _ = podaj(&s, .ponownie(czlowiek: true)); zapamietaj()
+            _ = podaj(&s, .wylacz); zapamietaj()
+            return t + [Stan.nieWstala, Stan.nieMaJej]
+        }
+        let polskie = wszystko()
+        for (j, opisy, menu) in [(Jezyk.en, ["off", "waking up", "microphone on", "microphone muted", "restarting", "turning off"], ["Unmute microphone", "Settings…", "Restart", "Turn off Owlhands", "Open at login"]),
+                                 (.es, ["apagada", "despertándose", "micrófono activado", "micrófono silenciado", "reiniciándose", "apagándose"], ["Activar micrófono", "Ajustes…", "Reiniciar", "Apagar Owlhands", "Abrir al iniciar sesión"])] {
+            Jezyk.teraz = { j }
+            let t = wszystko()
+            sprawdz(stride(from: 0, to: 36, by: 6).map { t[$0] } == opisy.map { "Owlhands, " + $0 }, "\(j): stany", t)
+            sprawdz(Array(t[19...23]) == menu, "\(j): menu", t[19...23])
+            sprawdz(zip(polskie, t).allSatisfy { $0 != $1 }, "\(j): nic nie zostało po polsku", zip(polskie, t).filter { $0 == $1 })
+        }
+
+        // Prawdziwy plik, tylko w katalogu tymczasowym: menu ma nowy język przy najbliższym otwarciu, choć nic innego się nie zmieniło.
+        let katalog = FileManager.default.temporaryDirectory.appendingPathComponent("jezyk-\(getpid())"), plik = katalog.appendingPathComponent("jezyk")
+        try? FileManager.default.createDirectory(at: katalog, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: katalog) }
+        setenv("SOWA_PAMIEC_PLIK", katalog.appendingPathComponent("pamiec.db").path, 1)
+        setenv("OWLHANDS_JEZYKI_MACA", "de-DE es-MX en-US", 1)
+        setenv("OWLHANDS_JEZYK", "pl", 1)   // to dziedziczy po Owlhands, która ją otworzyła
+        Jezyk.teraz = Jezyk.wybierz
+        let m = Menu { _, _ in }
+        func otwarte() -> String { m.menuNeedsUpdate(m.menu); return m.menu.items.last!.title }
+        sprawdz(otwarte() == "Abrir al iniciar sesión", "bez pliku: pierwszy znany język Maca", otwarte())
+        for (tresc, napis) in [("en\n", "Open at login"), ("es\n", "Abrir al iniciar sesión"), ("pl\n", "Otwieraj przy logowaniu"), ("klingoński", "Abrir al iniciar sesión"), ("", "Abrir al iniciar sesión")] {
+            try? tresc.write(to: plik, atomically: true, encoding: .utf8)
+            sprawdz(otwarte() == napis, "otwierane menu zauważa plik „\(tresc.trimmingCharacters(in: .newlines))”", otwarte())
+        }
+        FileManager.default.createFile(atPath: katalog.appendingPathComponent("pamiec.db").path, contents: nil)
+        sprawdz(otwarte() == "Otwieraj przy logowaniu", "zepsuty plik, ale pamięć już jest: zostaje polski", otwarte())
     }
 
     private static func stany() {

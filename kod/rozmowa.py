@@ -33,6 +33,7 @@ import media
 import skroty
 import tajemnice
 import ucho
+from jezyk import J, t, wg
 from mozg import Przerwano, zrobione
 from nazwy import norm
 from wyspa import sierotki
@@ -51,10 +52,11 @@ WPIS_B, WPISOW = 3800, 5   # jeden wpis stanu ma limit 4000 bajtów; pięć to o
 ECHO_S = 0.7           # tyle najwyżej mija od jej głosu do słów, które Omnio usłyszało z głośnika
 GLOSNO = 0.012         # od tej głośności ktoś mówi: pora odświeżyć ekran, zanim skończy zdanie
 BUDOWA = threading.Lock()
+MOWI_PO = wg(pl="Polish", en="English", es="Spanish")   # instrukcja dla Omnio jest po angielsku
 
-INSTRUKCJA = """# Owlhands, the voice of this Mac
+INSTRUKCJA = f"""# Owlhands, the voice of this Mac
 
-You are Owlhands, a personal assistant who operates the user's Mac and talks with the user aloud, in Polish. The user may still call you „Sowa”, your former name. You act through tools.
+You are Owlhands, a personal assistant who operates the user's Mac and talks with the user aloud, in {MOWI_PO}. The user may still call you „Sowa”, your former name. You act through tools.
 
 ## What you know about the screen
 
@@ -77,13 +79,16 @@ You are Owlhands, a personal assistant who operates the user's Mac and talks wit
 
 ## Speaking
 
-- Stay silent while you work. When everything is done, say one short sentence, at most eight words, with what was done. You are female: "Zrobiłam", "Wysłałam". Do not assume the user's gender.
+- Stay silent while you work. When everything is done, say one short sentence, at most eight words, with what was done. {wg(
+    pl='''You are female: "Zrobiłam", "Wysłałam". Do not assume the user's gender.''',
+    en='''Speak in the first person: "Done", "I sent it".''',
+    es='''You are female: "Estoy lista". Say "Hecho", "Ya lo he enviado". Use "tú", neutral Spanish, and do not assume the user's gender.''')}
 - Never say something is done unless the state or Opus confirms it. If a tool result says that nothing changed, it did not work.
 - When an event asks you to read a question aloud, say exactly that question and nothing else, then wait. The app listens for the answer by itself; do not repeat the action.
 - You may also simply talk: answer questions and chat in one or two short sentences.
 - The microphone is always on. If the words are clearly meant for another person in the room, say nothing and do nothing.
 - When the user is silent, stay silent. Never check whether they are still there.
-- When the user wants to finish talking ("koniec rozmowy", "dzięki, to tyle"), say a one or two word goodbye and call end_conversation.
+- When the user wants to finish talking ({wg(pl='"koniec rozmowy", "dzięki, to tyle"', en='"end the voice chat", "that\'s all, thanks"', es='"termina la conversación", "eso es todo, gracias"')}), say a one or two word goodbye and call end_conversation.
 """
 
 
@@ -105,7 +110,7 @@ MEDIA = {"playback": "odtwarzanie", "volume": "głośność", "brightness": "jas
 _CO = {"pause": "pauza", "resume": "dalej", "next": "następny", "previous": "poprzedni", "mute": "wycisz", "unmute": "włącz"}
 _PRZY = _t("Optional. A text in the same row or right next to the element, needed only when the name appears more than once.")
 NARZEDZIA = [
-    _narz("open_app", "Bring an app to the front, starting it if needed.", ["name"], name=_t("Name of the app, for example Wiadomości.")),
+    _narz("open_app", "Bring an app to the front, starting it if needed.", ["name"], name=_t(f"Name of the app, for example {wg(pl='Wiadomości', en='Messages', es='Mensajes')}.")),
     _narz("click", "Click a button, link, list row, tab, menu item or menu bar item by its name.", ["name"], name=_t("Exact name from the screen state."), near=_PRZY,
           kind={"type": "string", "enum": ["single", "double", "right"], "description": "single by default; right opens the context menu."}),
     _narz("fill_field", "Replace the whole content of a text field.", ["field", "text"], field=_t("Exact name of the field from the screen state."),
@@ -119,7 +124,7 @@ NARZEDZIA = [
           value=_t("playback: pause, resume, next, previous or a position such as 1:30. volume: 0 to 100, +12, -12, mute, unmute. brightness: 0 to 100, +12, -12.")),
     _narz("ask_opus", "Hand the request to Opus, a slower assistant who sees the screen as an image and can also use the internet, files, memory and background agents, set reminders and plan tasks for a later time. "
                       "He gets the user's own words from the app; add what they refer to.", ["task"], limit=30,
-          task=_t("The whole request in Polish, understandable without the conversation.")),
+          task=_t(f"The whole request in {MOWI_PO}, understandable without the conversation.")),
     _narz("end_conversation", "End the voice conversation after you have said goodbye.", limit=30),
 ]
 ROLE = {"AXButton": "button", "AXTextField": "field", "AXTextArea": "text area", "AXSearchField": "field", "AXComboBox": "field", "AXSwitch": "switch", "AXCheckBox": "checkbox",
@@ -164,7 +169,7 @@ def ekran(d=drzewo) -> dict[str, str]:
             wpisy.append("")
         wpisy[-1] += ("\n" if wpisy[-1] else "") + linia
     stan = {"front_app": (w.aplikacja or "unknown") + (f", page {w.strona}" if w.strona else "")}
-    stan |= {"screen" if i == 1 else f"screen_{i}": t or "(empty)" for i, t in enumerate(wpisy, 1)}
+    stan |= {"screen" if i == 1 else f"screen_{i}": wpis or "(empty)" for i, wpis in enumerate(wpisy, 1)}
     if uciete:
         stan["screen_note"] = "The list is cut: there are more elements. If you do not see what you need, call ask_opus."
     return stan
@@ -210,6 +215,15 @@ def dzwiek_i_jasnosc(what: str, value: str) -> str:
 def bez_wskazowek(tekst: str) -> str:
     """Omnio wplata w tekst wskazówki dla głosu: „[warm] Dobrze.”"""
     return " ".join(re.sub(r"\[[^\]]*(?:\]|$)", " ", tekst).split())
+
+
+def strefa() -> str:
+    """Po polsku tak jak dotąd, a inni mają Maca gdziekolwiek. Pytamy przy każdej rozmowie, bo Owlhands działa całymi dniami, a z laptopem się podróżuje."""
+    if J == "pl":
+        return "Europe/Warsaw"
+    from Foundation import NSTimeZone
+    NSTimeZone.resetSystemTimeZone()   # bez tego system oddaje strefę zapamiętaną przy starcie programu
+    return str(NSTimeZone.systemTimeZone().name())
 
 
 # ---------- mikrofon i głośnik ----------
@@ -272,7 +286,7 @@ class Glos:
             p.wait(timeout=2)
 
     def _czytaj(self, p, z_echem: bool):
-        nieme = {"t": "koniec", "powod": "dźwięk przestał działać"}
+        nieme = {"t": "koniec", "powod": t("dźwięk przestał działać")}
         koniec, ruszyl = nieme, False
         while len(glowa := p.stdout.read(5)) == 5:
             tresc = p.stdout.read(struct.unpack("<I", glowa[1:])[0])
@@ -390,7 +404,7 @@ class Rozmowa:
         """Coś, co stało się poza rozmową (agent skończył), a użytkownik ma to usłyszeć."""
         b = self.bieg
         if b is not None:
-            b.zdarzenie(f"News for the user from the app, pass it on in one short Polish sentence: {tekst}")
+            b.zdarzenie(f"News for the user from the app, pass it on in one short {MOWI_PO} sentence: {tekst}")
 
     def cicho(self) -> bool:
         """Podniesiona dłoń: jak „stop”. Fałsz: nie było czego przerywać."""
@@ -478,9 +492,9 @@ class Bieg:
         self.stan = await asyncio.to_thread(ekran, self.s.drzewo)
         async with connect(URL, additional_headers={"Authorization": "Bearer " + os.environ.get("SONIOX_API_KEY", "")},
                            ssl=ssl.create_default_context() if URL.startswith("wss") else None, max_size=None, open_timeout=10) as self.ws:
-            await self._wyslij(type="create", model="omnio-v1", voice=GLOS, instructions=INSTRUKCJA, tools=NARZEDZIA, initial_language="pl", single_language=True,
-                               timezone="Europe/Warsaw", system_events_enabled=True, initial_state=self.stan | self._wczesniej(), client_reference_id="sowa", max_duration_ms=NAJDLUZEJ_S * 1000,
-                               opening={"mode": "agent", "text": "Słucham."},
+            await self._wyslij(type="create", model="omnio-v1", voice=GLOS, instructions=INSTRUKCJA, tools=NARZEDZIA, initial_language=J, single_language=True,
+                               timezone=strefa(), system_events_enabled=True, initial_state=self.stan | self._wczesniej(), client_reference_id="sowa", max_duration_ms=NAJDLUZEJ_S * 1000,
+                               opening={"mode": "agent", "text": t("Słucham.")},
                                recognition_context={"general": [{"key": "domain", "value": "voice commands for controlling a Mac"}], "terms": ucho.SLOWNIK})
             d = json.loads(await asyncio.wait_for(self.ws.recv(), 10))
             if d["type"] != "interaction_ready":
@@ -551,57 +565,57 @@ class Bieg:
             self.s.pokaz("poziom", v=round(min(1.0, glosnosc / 0.08), 2))
 
     def _glosnik(self, zd: dict):
-        t = zd.get("t")
-        if t == "gra":
+        co = zd.get("t")
+        if co == "gra":
             self.ruch = self.gra_do = time.time()
             asyncio.ensure_future(self._wyslij(type="position", output_index=zd["nr"], played_s=zd["s"], done=zd["koniec"]))
-        elif t == "glosnosc":
+        elif co == "glosnosc":
             self.s.pokaz("dziob", v=zd["v"])
-        elif t == "gotowe" and not zd.get("echo"):
+        elif co == "gotowe" and not zd.get("echo"):
             print("  (rozmowa: usuwanie echa nie działa, więc nie słucham, gdy mówię)")
-        elif t == "koniec":
-            self.zakoncz(f"Nie mogę rozmawiać: {zd['powod']}.")
+        elif co == "koniec":
+            self.zakoncz(t("Nie mogę rozmawiać: {powod}.", powod=zd["powod"]))
 
     # ---- od Omnio ----
     async def _odbieraj(self):
         async for wiadomosc in self.ws:
             d = json.loads(wiadomosc)
-            t = d["type"]
-            if t == "agent_output_audio":
+            co = d["type"]
+            if co == "agent_output_audio":
                 self.glos.graj(d["output_index"], glosniej(base64.b64decode(d["audio"]), self.s.dziupla.u.glos))
-            elif t == "agent_output_start":
+            elif co == "agent_output_start":
                 self.wypowiedzi[d["output_index"]] = ""
-            elif t == "agent_output_text":
+            elif co == "agent_output_text":
                 self.wypowiedzi[d["output_index"]] = self.wypowiedzi.get(d["output_index"], "") + d.get("text", "")
-            elif t == "agent_output_text_end":
+            elif co == "agent_output_text_end":
                 self._powiedziala(bez_wskazowek(d.get("text") or self.wypowiedzi.get(d["output_index"], "")))
-            elif t == "agent_output_end":
+            elif co == "agent_output_end":
                 self.glos.cala(d["output_index"])
-            elif t == "agent_output_cancel":
+            elif co == "agent_output_cancel":
                 self.glos.cicho(d["output_index"])
-            elif t == "user_hearing":
+            elif co == "user_hearing":
                 slowa = (d.get("final", "") + d.get("nonfinal", "")).strip()
                 if slowa:
                     self.ruch = time.time()
                     self.slowa_od = self.slowa_od or self.ruch
                     if self.s.jawne is None and self.s.pytanie_agenta is None:
                         self.s.pokaz("slychac", tekst=sierotki(slowa))
-            elif t == "user_input":
+            elif co == "user_input":
                 self._uslyszala(d["text"].strip())
                 self.slowa_od = 0.0
-            elif t == "tool_call":
+            elif co == "tool_call":
                 self.w_toku += 1
                 self.odpowiedziala = False
                 asyncio.ensure_future(self._narzedzie(d))
-            elif t == "error":
+            elif co == "error":
                 raise OdOmnio(d)
-            elif t == "interaction_ended":
+            elif co == "interaction_ended":
                 if d.get("reason") == "max_duration":
-                    self.powod = "Rozmawiamy już godzinę, więc kończę. Możesz zacząć od nowa."
+                    self.powod = t("Rozmawiamy już godzinę, więc kończę. Możesz zacząć od nowa.")
                 elif not self.skonczyc.is_set():
                     raise OdOmnio(d)
                 return
-            elif t.endswith("_rejected"):
+            elif co.endswith("_rejected"):
                 print(f"  (rozmowa: Omnio nie przyjęło: {json.dumps(d, ensure_ascii=False)[:300]})")
         if not self.skonczyc.is_set():
             raise ConnectionError("Omnio się rozłączyło")
@@ -809,7 +823,7 @@ class Bieg:
                 z = self.z_opusa if self.z_opusa is not z else None   # dopowiedzenie trafiło już w następne zadanie
         except Exception as blad:  # noqa: BLE001
             print(f"  (rozmowa: Opus: {blad!r})")
-            odp = "Nie udało się."
+            odp = t("Nie udało się.")
         finally:
             self.opus, self.ruch = False, time.time()
         if self.stoi:   # „stop” wie już, co się stało
@@ -837,13 +851,13 @@ class Bieg:
                 self.pytanie = pytanie
                 if pytanie is not None:
                     tresc = pytanie[1] if isinstance(pytanie, tuple) else s.zadanie.tresc_pytania if s.zadanie else ""
-                    await self._wyslij(type="event", source="system", content=f"The app needs the user's consent. Read this question aloud in Polish, exactly, and nothing else: {tresc}")
+                    await self._wyslij(type="event", source="system", content=f"The app needs the user's consent. Read this question aloud in {MOWI_PO}, exactly, and nothing else: {tresc}")
             if pytanie is not None or self.w_toku or self.opus or teraz - self.gra_do < 0.5:
                 self.ruch = teraz
             elif self.odpowiedziala and teraz - self.ruch > 1.5:
                 self._domknij()   # inaczej wieści od agentów czekałyby na koniec rozmowy
             if teraz - self.ruch > CISZA_S:
-                self.zakoncz("Kończę rozmowę, bo jest cicho.")
+                self.zakoncz(t("Kończę rozmowę, bo jest cicho."))
 
     def _domknij(self):
         z, self.z, self.wykonawca = self.z, None, None
@@ -862,9 +876,9 @@ class OdOmnio(Exception):
 def czemu(blad: Exception) -> str:
     kod, tekst = getattr(blad, "kod", None), str(blad)
     if not os.environ.get("SONIOX_API_KEY"):
-        return "Nie mam klucza do Soniox, więc nie mogę rozmawiać na głos."
+        return t("Nie mam klucza do Soniox, więc nie mogę rozmawiać na głos.")
     if kod == 402 or "balance" in tekst:
-        return "Na koncie Soniox skończyły się środki, więc nie mogę rozmawiać na głos."
+        return t("Na koncie Soniox skończyły się środki, więc nie mogę rozmawiać na głos.")
     if kod == 401:
-        return "Soniox nie przyjmuje mojego klucza, więc nie mogę rozmawiać na głos."
-    return "Rozmowa się urwała. Dalej słucham tak jak zwykle."
+        return t("Soniox nie przyjmuje mojego klucza, więc nie mogę rozmawiać na głos.")
+    return t("Rozmowa się urwała. Dalej słucham tak jak zwykle.")
