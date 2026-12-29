@@ -21,6 +21,7 @@ import contextlib
 import dataclasses
 import fnmatch
 import io
+import itertools
 import json
 import os
 import re
@@ -87,11 +88,13 @@ ENTER = re.compile(r"(?:numpad)?enter|return|[\r\n]", re.I)   # znak nowej linii
 KLAWISZ_BEZ_SKUTKU = re.compile(r"(?:shift\+)?(?:tab|escape|home|end|page(?:up|down)|arrow(?:up|down|left|right))", re.I)   # reszta może coś nacisnąć: spacja działa na przycisk jak Enter
 NIE_RUSZA_KURSORA = {"snapshot", "take_screenshot", "wait_for", "console_messages", "network_requests", "find"}
 ZRZUTY = ".przegladarka"
-ZE_ZRZUTEM = {"snapshot", "wait_for", "take_screenshot", "click", "type", "press_key", "select_option", "fill_form", "hover", "drag", "drop", "handle_dialog", "file_upload", "resize",
+ZE_ZRZUTEM = {"snapshot", "wait_for", "click", "type", "press_key", "select_option", "fill_form", "hover", "drag", "drop", "handle_dialog", "file_upload", "resize",
               "navigate", "navigate_back", "navigate_forward", "tabs", "close"}   # konsola, sieć i szukanie na stronie oddają jej własne słowa, a te mogą udawać zrzut następnej
 ZRZUT = re.compile(r"^### Snapshot(?: r\d+)?\n(?:- \[Snapshot\]\(([^)\n]+)\)|```yaml\n(.*?)(?:\n```|\Z))", re.M | re.S)
 # Wiersz zrzutu: rola, nazwa w cudzysłowie, znaki w nawiasach, treść. „[ref=e21]” w nazwie albo w treści to tylko czyjś tekst, na przykład komentarz pod ofertą
 WIERSZ = r"""^[ \t]*- '?([\w-]+)(?: "((?:[^"\\\n]|\\.)*)")?((?: \[[^\]\n]*\])*? \[ref=%s\](?: \[[^\]\n]*\])*)'?(?::(.*))?$"""
+WIERSZ_BEZ_ZNAKU = re.compile(r"""^ *- '?([\w-]+)(?: "((?:[^"\\\n]|\\.)*)")?((?: \[[^\]\n]*\])*)'?(?::(.*))?$""")
+KLIKALNE = re.compile(r"button|link|menuitem\w*|option|tab|switch|checkbox|radio")
 CZYTA = {"Read": "file_path", "NotebookRead": "notebook_path"}
 SZUKA = ("Grep", "Glob", "LS")   # oddają treść i nazwy plików, których nikt z osobna nie sprawdzi; w terminalu robi to piaskownica
 PISZE = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -290,13 +293,16 @@ def wazne(polecenie: str, stan: Stan) -> bool:
 
 # ---------- przeglądarka ----------
 
-def zobacz_strone(co: str, wynik, stan: Stan):
+def zobacz_strone(co: str, wynik, stan: Stan, dane: dict | None = None):
     """Zapamiętuje zrzut z odpowiedzi przeglądarki. Folderowi ze zrzutami nie ufamy: pisze w nim też agent, a strona może tam wrzucić pobrany plik."""
     if co not in ZE_ZRZUTEM:
         return
+    if co in ("tabs", "close") or "### Snapshot" in str(dane):   # te oddają słowa agenta, a on mógłby w nich napisać własny zrzut
+        stan.strona = ""
+        return
     tekst = "\n".join(str(k.get("text") or "") for k in wynik if isinstance(k, dict)) if isinstance(wynik, list) else str(wynik or "")
     if not (ile := len(re.findall(r"^### Snapshot(?: r\d+)?$", tekst, re.M))):
-        if co in ("navigate", "navigate_back", "navigate_forward", "tabs", "close"):   # to już inna strona, a nie wiadomo jaka
+        if co in ("navigate", "navigate_back", "navigate_forward"):   # to już inna strona, a nie wiadomo jaka
             stan.strona = ""
         return
     stan.strona = ""   # bez pewnego zrzutu klik ocenia klasyfikator
@@ -321,6 +327,27 @@ def nazwa_elementu(cel: str, stan: Stan) -> str:
     return " ".join((m[1] + (f' "{m[2]}"' if m[2] else "") + (f": {m[4]}" if m[4] else "")).split())[:120] if m else ""
 
 
+def wokol(cel: str, stan: Stan) -> list[str]:
+    """Co klik naprawdę naciśnie: obrazek w środku „Kup teraz” naciska cały przycisk, a ramka bez nazwy to, co w niej leży."""
+    linie = stan.strona.split("\n") if re.fullmatch(r"(f\d+)?e\d+", cel) else []
+    i = next((i for i, l in enumerate(linie) if f"[ref={cel}]" in l and re.match(WIERSZ % cel, l)), None)
+    if i is None:
+        return []
+    def wciecie(l): return len(l) - len(l.lstrip(" "))
+    swoje = wciete = wciecie(linie[i])
+    nazwy = []
+    for l in reversed(linie[:i]):
+        if l.strip() and wciecie(l) < wciete:
+            wciete = wciecie(l)
+            if (m := WIERSZ_BEZ_ZNAKU.match(l)) and (KLIKALNE.fullmatch(m[1]) or "[cursor=pointer]" in m[3]):
+                nazwy.append(m[2] or "")
+    m = WIERSZ_BEZ_ZNAKU.match(linie[i])
+    if m and not m[2] and not (m[4] or "").strip():
+        w_srodku_niego = itertools.takewhile(lambda l: not l.strip() or wciecie(l) > swoje, linie[i + 1:])
+        nazwy += tekst_strony("\n".join(w_srodku_niego)).split("\n")[:6]
+    return [n for n in nazwy if n]
+
+
 POLE_NA_STRONIE = re.compile(r"""(searchbox|textbox|combobox|spinbutton)\b(?: "((?:[^"\\]|\\.)*)")?""")
 
 
@@ -342,9 +369,10 @@ def o_kliku(dane: dict, stan: Stan) -> dict:
     """Dla trybu auto: jak ten przycisk nazywa strona, jak agent i czy agent oznaczył go jako ważny. Bez nazwy ze strony nic, więc pyta człowieka."""
     if not (nazwa := nazwa_elementu(str(dane.get("target") or dane.get("ref") or ""), stan)):
         return {}
+    grozne = [o for o in wokol(str(dane.get("target") or dane.get("ref") or ""), stan) if ryzyko.wazny_klik(o)]
     opis = str(dane.get("element") or "")
     wazny = ryzyko.OZNACZONE.match(opis)
-    return {"cele": [c for c in dict.fromkeys((ladnie(nazwa), nazwa, opis[wazny.end():].strip() if wazny else opis)) if c], "wazny": wazny is not None}
+    return {"cele": [c for c in dict.fromkeys((*grozne, ladnie(nazwa), nazwa, opis[wazny.end():].strip() if wazny else opis)) if c], "wazny": wazny is not None}
 
 
 def czytelne(polecenie: str) -> str:
@@ -402,7 +430,9 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
         co, znak = narzedzie.removeprefix(PRZEGLADARKA), str(dane.get("target") or dane.get("ref") or "")
         nazwa = nazwa_elementu(znak, stan) if co in ("click", "type", "press_key") else ""
         cel = f"{dane.get('element') or ''} {nazwa}".strip()  # opis od agenta i to, co naprawdę jest na stronie: wystarczy, że jedno brzmi ryzykownie
-        ludzki = ladnie(nazwa) or str(dane.get("element") or "")[:60] or t("ten przycisk")
+        okolo = wokol(znak, stan) if co in ("click", "type") else []
+        grozne = next((o for o in okolo if ryzyko.wazny_klik(o) or KONCZY_NA_STRONIE.search(o)), "")
+        ludzki = grozne[:60] or ladnie(nazwa) or str(dane.get("element") or "")[:60] or t("ten przycisk")
         szukal, stan.wpisuje = stan.pole, ""
         if co not in NIE_RUSZA_KURSORA:
             stan.pole = ""   # kursor mógł przejść do innego pola, więc następny Enter nie jest już szukaniem
@@ -419,10 +449,10 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
                 return wyjscie_do_sieci(stan)
         if co == "file_upload":
             return "pytaj", t("Pozwolić agentowi wysłać plik na stronę?")
-        naciska = co == "click" or co == "type" and bool(dane.get("slowly")) and not POLE_NA_STRONIE.match(nazwa)   # litera po literze wpisana w przycisk też go naciska: spacją
-        if naciska and (ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or wysyla and not szuka:
+        naciska = co == "click" or co == "type" and bool(dane.get("slowly")) and not (nazwa != znak and POLE_NA_STRONIE.match(nazwa))   # litera po literze wpisana w przycisk też go naciska: spacją
+        if naciska and (grozne or ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or wysyla and not szuka:
             return "pytaj", t("Pozwolić agentowi kliknąć „{co}” na stronie?", co=ludzki) if naciska else t("Pozwolić agentowi wysłać formularz („{pole}”)?", pole=ludzki)
-        if naciska and (co == "type" or not cel or znak and (not nazwa or nazwa == znak)):
+        if naciska and (co == "type" or not cel or znak and (not nazwa or nazwa == znak) or re.fullmatch(r"[\w-]+", nazwa) and not okolo):
             return "auto", ""  # strona nie powiedziała, co to za element, a opis agenta i selektor, choćby z napisem, to tylko jego słowa. Prawie zawsze klika po znaku ze strony
         if co in ("evaluate", "run_code", "run_code_unsafe"):
             return "nie", "Bez uruchamiania skryptów na stronie. Użyj kliknięć i odczytu strony."
@@ -1113,7 +1143,7 @@ class Praca(Agent):
         """Silnik woła to tylko po udanym kroku. Po nieudanym wpisaniu kursor stoi tam, gdzie stał, i Enter mógłby wysłać tamten formularz."""
         if self.wpisuje[0] == tool_use_id and self.wpisuje[1]:
             self.stan.pole = self.wpisuje[1]
-        zobacz_strone(dane["tool_name"].removeprefix(PRZEGLADARKA), dane.get("tool_response"), self.stan)
+        zobacz_strone(dane["tool_name"].removeprefix(PRZEGLADARKA), dane.get("tool_response"), self.stan, dane.get("tool_input"))
         return {}
 
     async def po_odmowie(self, dane, tool_use_id, context):
