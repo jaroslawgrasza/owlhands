@@ -83,6 +83,9 @@ KONCZY_NA_STRONIE = re.compile(wszystkie(r"\bzako[ńn]cz\b", r"\bfinish\b|\bend 
 WYSZUKIWARKA = re.compile(r"\b(?:po)?szukaj|\bwyszuk|\bznajd[zź]|\bsearch\b|\bfind\b|\bbuscar?\b|\bbuscador\b|\bb[uú]squeda\b", re.I)   # „Research topic” i „Webhook URL” to zwykłe pola formularza
 # „Szukaj albo napisz wiadomość”: Enter może tam wysłać. Same rzeczowniki, bo „Escribe para buscar” to zwykła wyszukiwarka
 POLE_DO_LUDZI = re.compile(wszystkie(r"wiadomo[sś]|komentarz|odpowied[zź]", r"\bmessages?\b|\bcomments?\b|\brepl(?:y|ies)\b", r"\bmensajes?\b|\bcomentarios?\b|\brespuestas?\b"), re.I)
+ENTER = re.compile(r"enter|return|[\r\n]", re.I)   # znak nowej linii przeglądarka też naciska jako Enter
+NIE_RUSZA_KURSORA = {"snapshot", "take_screenshot", "wait_for", "console_messages", "network_requests", "find"}
+ZRZUTY = ".przegladarka"   # stąd ocen() wie, jak strona nazywa przycisk, więc pisze tu tylko przeglądarka, nigdy agent
 CZYTA = {"Read": "file_path", "NotebookRead": "notebook_path"}
 SZUKA = ("Grep", "Glob", "LS")   # oddają treść i nazwy plików, których nikt z osobna nie sprawdzi; w terminalu robi to piaskownica
 PISZE = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -99,7 +102,8 @@ class Stan:
     zgody: set[Path] = dataclasses.field(default_factory=set)      # foldery, w których użytkownik pozwolił zmieniać pliki
     hosty: set[str] = dataclasses.field(default_factory=set)       # serwery, z którymi pozwolił łączyć się z terminala
     gdzie: Path | None = None   # w jakim folderze stoi terminal
-    pole: str = ""              # w co ostatnio pisał na stronie
+    pole: str = ""              # wyszukiwarka na stronie, w której stoi kursor: Enter w niej tylko szuka
+    wpisuje: str = ""           # a w tę właśnie pisze; kursor stanie w niej dopiero, gdy się uda
 
 
 def ten_sam(a: Path, b: Path) -> bool:
@@ -279,12 +283,17 @@ def wazne(polecenie: str, stan: Stan) -> bool:
 
 # ---------- przeglądarka ----------
 
+def w_zrzutach(tekst: str, stan: Stan) -> bool:
+    """Czy ten plik leżałby wśród zrzutów strony. Dysk nie rozróżnia wielkości liter."""
+    return Path(str(sciezka(tekst, stan.katalog)).casefold()).is_relative_to(os.path.join(os.path.realpath(stan.katalog), ZRZUTY).casefold())
+
+
 def nazwa_elementu(cel: str, stan: Stan) -> str:
     """Playwright podaje klik jako znak ze zrzutu strony („e21”). Co to za przycisk, mówi dopiero ten zrzut: bez tego „Kup teraz” przeszłoby bez pytania."""
     if not re.fullmatch(r"(f\d+)?e\d+", cel):
         return cel
     try:
-        zrzuty = sorted((stan.katalog / ".przegladarka").glob("*.yml"), key=lambda p: p.stat().st_mtime, reverse=True)[:4]
+        zrzuty = sorted((stan.katalog / ZRZUTY).glob("*.yml"), key=lambda p: p.stat().st_mtime, reverse=True)[:4]
         for z in zrzuty:
             if m := re.search(rf"^\s*- (.*?)\s*\[ref={cel}\](.*)$", z.read_text(errors="replace"), re.M):
                 return " ".join(re.sub(r"\[[^\]]*\]", "", f"{m[1]} {m[2]}").strip(" :").split())[:120]
@@ -347,6 +356,8 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
         return "wolno", ""
     if narzedzie in PISZE:
         p = sciezka(str(dane.get(PISZE[narzedzie]) or ""), stan.katalog)
+        if w_zrzutach(str(p), stan):
+            return "nie", "W tym folderze pisze tylko przeglądarka. Zapisz to gdzie indziej."
         if w_srodku(p, stan.katalog):
             return "wolno", ""
         if sekret(p):
@@ -372,8 +383,13 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
         nazwa = nazwa_elementu(znak, stan) if co in ("click", "type", "press_key") else ""
         cel = f"{dane.get('element') or ''} {nazwa}".strip()  # opis od agenta i to, co naprawdę jest na stronie: wystarczy, że jedno brzmi ryzykownie
         ludzki = ladnie(nazwa) or str(dane.get("element") or "")[:60] or t("ten przycisk")
-        if co in ("click", "navigate", "navigate_back", "navigate_forward", "tabs", "fill_form", "select_option") or co == "press_key" and not re.search(r"enter|return", str(dane.get("key", "")), re.I):
+        szukal, stan.wpisuje = stan.pole, ""
+        if co not in NIE_RUSZA_KURSORA:
             stan.pole = ""   # kursor mógł przejść do innego pola, więc następny Enter nie jest już szukaniem
+        szuka = co == "type" and tylko_szuka(znak, nazwa, cel)
+        wysyla = co == "type" and bool(dane.get("submit") or dane.get("slowly") and re.search(r"[\r\n]", str(dane.get("text") or "")))
+        if dane.get("filename") and w_zrzutach(str(dane["filename"]), stan):
+            return "nie", "W tym folderze zapisuje sama przeglądarka. Podaj inną nazwę pliku albo żadnej."
         if co == "navigate" or dane.get("url"):   # nowa karta z adresem to takie samo wejście na stronę
             adres = urlparse(str(dane.get("url", "")))
             if adres.scheme not in ("http", "https", "about"):
@@ -385,15 +401,15 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
                 return wyjscie_do_sieci(stan)
         if co == "file_upload":
             return "pytaj", t("Pozwolić agentowi wysłać plik na stronę?")
-        if co == "click" and (ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or co == "type" and dane.get("submit") and not tylko_szuka(znak, nazwa, cel):
+        if co == "click" and (ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or wysyla and not szuka:
             return "pytaj", t("Pozwolić agentowi kliknąć „{co}” na stronie?", co=ludzki) if co == "click" else t("Pozwolić agentowi wysłać formularz („{pole}”)?", pole=ludzki)
         if co == "click" and (not cel or znak and (not nazwa or nazwa == znak)):
             return "auto", ""  # strona nie powiedziała, co to za element, a opis agenta i selektor, choćby z napisem, to tylko jego słowa. Prawie zawsze klika po znaku ze strony
         if co in ("evaluate", "run_code", "run_code_unsafe"):
             return "nie", "Bez uruchamiania skryptów na stronie. Użyj kliknięć i odczytu strony."
-        if co == "type":
-            stan.pole = cel if tylko_szuka(znak, nazwa, cel) else ""
-        if co == "press_key" and re.search(r"enter|return", str(dane.get("key", "")), re.I) and not stan.pole:
+        if szuka and not wysyla:
+            stan.wpisuje = cel
+        if co == "press_key" and ENTER.search(str(dane.get("key", ""))) and not szukal:
             return "auto", ""   # Enter w formularzu robi to samo co przycisk „Wyślij”
         if co in ("type", "fill_form", "press_key", "select_option"):
             return wyjscie_do_sieci(stan)
@@ -1015,6 +1031,7 @@ class Praca(Agent):
         self.tymczasowy = f"/private/tmp/sowa-{uuid.uuid4().hex[:8]}"
         self.jednorazowe: set[str] = set()  # wstrzymane przez klasyfikator, na które użytkownik się zgodził: przejdą raz
         self.odmowione: set[str] = set()    # o to samo nie pytamy drugi raz
+        self.wpisuje: dict[str, str] = {}   # rozpoczęte wpisywanie na stronie: które to wywołanie i w jaką wyszukiwarkę
         self.bez_odpowiedzi: set[str] = set()  # nikt nie odpowiedział: o to wolno zapytać jeszcze jeden raz
 
     def nazwa_celu(self, narzedzie: str, dane: dict) -> str:
@@ -1060,6 +1077,8 @@ class Praca(Agent):
         self.stan.gdzie = Path(dane["cwd"]) if dane.get("cwd") else None
         bylo = self.stan.prywatne
         decyzja, tresc = ocen(narzedzie, wejscie, self.stan)
+        if narzedzie == PRZEGLADARKA + "type":
+            self.wpisuje[tool_use_id] = self.stan.wpisuje
         if self.stan.prywatne and not bylo:   # od razu, a nie z wynikiem: gdy Sowa padnie w połowie, jego pliki weźmie ktoś inny
             wypisz(t="prywatne", id=self.id, prywatne=True)
         if decyzja != "nie" and (znak := self.odcisk(narzedzie, wejscie)) in self.jednorazowe:
@@ -1069,6 +1088,11 @@ class Praca(Agent):
             return {}  # rozstrzyga klasyfikator, a o tym, czy polecenie mieści się w piaskownicy, sama piaskownica
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": {"wolno": "allow", "pytaj": "ask", "nie": "deny"}[decyzja],
                                        "permissionDecisionReason": tresc}}
+
+    async def po_wpisaniu(self, dane, tool_use_id, context):
+        """Silnik woła to tylko po udanym wpisaniu. Po nieudanym kursor stoi tam, gdzie stał, i Enter mógłby wysłać tamten formularz."""
+        self.stan.pole = self.wpisuje.pop(tool_use_id, "")
+        return {}
 
     async def po_odmowie(self, dane, tool_use_id, context):
         """Klasyfikator trybu auto coś wstrzymał. To jest właśnie ta ważna sprawa, więc decyduje użytkownik, a nie agent, który szukałby obejścia."""
@@ -1113,7 +1137,7 @@ class Praca(Agent):
         serwery = {"postep": self.serwer_postepu()}
         if npx := shutil.which("npx"):
             serwery["przegladarka"] = {"command": npx, "args": ["-y", "@playwright/mcp@0.0.88", "--headless", "--isolated", "--browser", "chrome",
-                                                               "--output-dir", str(self.katalog / ".przegladarka")],
+                                                               "--output-dir", str(self.katalog / ZRZUTY)],
                                        "env": {"npm_config_cache": str(DOM / ".npm")}}  # przeglądarka stoi poza piaskownicą: bez tego pobierałaby się przy każdym agencie
         return ClaudeAgentOptions(
             model=MODEL_RESEARCHU if self.szybki else MODEL_PRACY, effort="low" if self.szybki else None, cwd=str(self.katalog), cli_path=shutil.which("claude"), permission_mode="auto",
@@ -1123,9 +1147,10 @@ class Praca(Agent):
             strict_mcp_config=True, mcp_servers=serwery, disallowed_tools=NIE_DLA_AGENTA,
             can_use_tool=self.zgoda, max_buffer_size=LINIA_NAJWIEKSZA,
             hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[self.przed_narzedziem])],
+                   "PostToolUse": [HookMatcher(matcher=PRZEGLADARKA + "type", hooks=[self.po_wpisaniu])],
                    "PermissionDenied": [HookMatcher(matcher=None, hooks=[self.po_odmowie], timeout=2 * (NA_POKAZANIE_S + NA_ZGODE_S))]},
             sandbox={"enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": True,
-                     "filesystem": {"denyRead": ["~/", *nie_do_czytania(self.foldery)], "allowRead": czyta, "denyWrite": tylko_odczyt},
+                     "filesystem": {"denyRead": ["~/", *nie_do_czytania(self.foldery)], "allowRead": czyta, "denyWrite": [*tylko_odczyt, str(self.katalog / ZRZUTY)]},
                      # npm tu nie ma: pod tym samym adresem przyjmuje paczki od każdego, kto ma konto, więc dałoby się tam wynieść czyjeś pliki.
                      # O taki serwer agent prosi przy poleceniu (allowed_domains), a ocenia to klasyfikator. PyPI przyjmuje paczki pod innym adresem.
                      "network": {"allowedDomains": ["pypi.org", "files.pythonhosted.org"]}},
@@ -1138,6 +1163,7 @@ class Praca(Agent):
     async def pracuj(self):
         from claude_agent_sdk import ClaudeSDKClient
         (self.katalog / ".tmp").mkdir(parents=True, exist_ok=True)
+        (self.katalog / ZRZUTY).mkdir(exist_ok=True)   # od początku, żeby agent nie podstawił tu swojego
         os.mkdir(self.tymczasowy, 0o700)
         try:
             async with ClaudeSDKClient(options=self.opcje()) as self.klient:
@@ -1146,7 +1172,7 @@ class Praca(Agent):
             shutil.rmtree(self.tymczasowy, ignore_errors=True)
             if self.klatki is not None:
                 shutil.rmtree(self.klatki, ignore_errors=True)
-            for smieci in (".tmp", ".przegladarka", ".claude"):
+            for smieci in (".tmp", ZRZUTY, ".claude"):
                 shutil.rmtree(self.katalog / smieci, ignore_errors=True)
             if not any(self.katalog.iterdir()):
                 self.katalog.rmdir()

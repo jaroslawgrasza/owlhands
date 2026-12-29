@@ -55,6 +55,7 @@ sprawdz(na("type", target="e7", text="sowa", submit=True), "wolno", "wyszukiwark
 sprawdz(na("type", element="Twój e-mail", text="jan@example.com"), "wolno", "samo pisanie w polu nie")
 sprawdz(na("press_key", key="Enter"), "auto", "Enter w formularzu robi to samo co przycisk „Wyślij”, więc ocenia go klasyfikator")
 na("type", target="e7", text="sowa")
+stan.pole = stan.wpisuje   # wpisanie się udało
 sprawdz(na("press_key", key="Enter"), "wolno", "Enter w wyszukiwarce przechodzi")
 sprawdz(na("press_key", key="PageDown"), "wolno", "inne klawisze też")
 

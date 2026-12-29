@@ -123,13 +123,23 @@ T = Path(tempfile.mkdtemp(prefix="sowa-test-"))
 s = ap.Stan(katalog=T)
 sprawdz("pole, o którym strona mówi, że szuka, nie wymaga", [ocen(P + "type", s, target=t_, text="x", submit=True)[0] for t_ in ("e1", "e2", "e7")] == ["wolno"] * 3)
 sprawdz("a zwykłe pola pytają, choćby agent nazwał je wyszukiwarką albo wpisał w nie „szukaj”", [ocen(P + "type", s, target=t_, element="Szukaj", text="x", submit=True)[0] for t_ in ("e3", "e4", "e5", "e6", "e99", "#q")] == ["pytaj"] * 6)
-def enter_po(*kroki):
+def enter_po(*kroki, key="Enter", udane=True):
     for co, dane in kroki:
         ocen(P + co, s, **dane)
-    return ocen(P + "press_key", s, key="Enter")[0]
+        if co == "type" and udane:   # tak robi po_wpisaniu()
+            s.pole = s.wpisuje
+    return ocen(P + "press_key", s, key=key)[0]
 w_szukaniu = ("type", {"target": "e2", "text": "x"})
 sprawdz("Enter w wyszukiwarce przechodzi, także po obejrzeniu strony", [enter_po(w_szukaniu), enter_po(w_szukaniu, ("snapshot", {}))] == ["wolno"] * 2)
-sprawdz("ale nie po przejściu do innego pola", [enter_po(w_szukaniu, x) for x in (("click", {"target": "e3"}), ("press_key", {"key": "Tab"}), ("type", {"target": "e3", "element": "Szukaj", "text": "x"}), ("navigate", {"url": "https://example.com"}))] == ["auto"] * 4)
+sprawdz("ale nie po przejściu do innego pola", [enter_po(w_szukaniu, x) for x in (("click", {"target": "e3"}), ("press_key", {"key": "Tab"}), ("type", {"target": "e3", "element": "Szukaj", "text": "x"}), ("navigate", {"url": "https://example.com"}),
+                                                                               ("drag", {}), ("hover", {}), ("resize", {}), ("nowe_narzedzie", {}))] == ["auto"] * 8)
+sprawdz("ani drugi raz, ani po nieudanym wpisaniu", [enter_po(w_szukaniu), ocen(P + "press_key", s, key="Enter")[0], enter_po(w_szukaniu, udane=False)] == ["wolno", "auto", "auto"])
+sprawdz("znak nowej linii to też Enter", [enter_po(("type", {"target": "e3", "text": "x"}), key=k) for k in ("\n", "\r", "NumpadEnter", "Control+Enter")] == ["auto"] * 4)
+sprawdz("a wpisany litera po literze wysyła formularz", [ocen(P + "type", s, target=t_, text=x, slowly=True)[0] for t_, x in (("e3", "Jan\n"), ("e3", "Jan\r"), ("e3", "Jan"), ("e2", "sowa\n"))] == ["pytaj", "pytaj", "wolno", "wolno"])
+(T / "skrot").symlink_to(T / ".przegladarka")
+PODROBKI = (".przegladarka/z.yml", str(T / ".przegladarka" / "z.yml"), ".PRZEGLADARKA/z.yml", "a/../.przegladarka/z.yml", "skrot/z.yml")
+sprawdz("agent nie podrobi zrzutu strony", [ocen("Write", s, file_path=x)[0] for x in PODROBKI] + [ocen(P + "console_messages", s, filename=x)[0] for x in PODROBKI] == ["nie"] * 10)
+sprawdz("a obok pisze i zapisuje dalej", [ocen("Write", s, file_path="z.yml")[0], ocen(P + "take_screenshot", s, filename="strona.png")[0]] == ["wolno"] * 2)
 (T / ".przegladarka" / "page-1.yml").write_text('- generic [ref=e1]:\n  - button "Kup teraz" [ref=e21] [cursor=pointer]\n  - link "Następna strona" [ref=e22]:\n    - /url: /2\n  - heading "Rowery miejskie" [level=1] [ref=e3]\n  - paragraph [ref=e4]: Od 1999 zł\n')
 s = ap.Stan(katalog=T)
 d, pyt = ocen(P + "click", s, target="e21")
@@ -235,6 +245,14 @@ for odpowiedz, ma in ((None, "jeszcze raz"), (False, "Nie rób tego")):
 a = praca()
 sprawdz("brak oceny to nie pytanie do użytkownika", hak(a, "po_odmowie", "Bash", dane, reason="Classifier unavailable") == {} and not a.pytano)
 sprawdz("agent w tle nie ma chmury, harmonogramów ani innych sesji", {"RemoteTrigger", "CronCreate", "SendMessage", "Monitor"} <= set(a.opcje().disallowed_tools))
+a.stan.katalog = T
+def enter_po_wpisaniu(udane):
+    hak(a, "przed_narzedziem", P + "type", {"target": "e2", "text": "x"})
+    if udane:
+        hak(a, "po_wpisaniu", P + "type", {"target": "e2", "text": "x"})
+    return [hak(a, "przed_narzedziem", P + "press_key", {"key": "Enter"}).get("hookSpecificOutput", {}).get("permissionDecision") for _ in range(2)]
+sprawdz("Enter w wyszukiwarce przechodzi raz i tylko po udanym wpisaniu", [enter_po_wpisaniu(True), enter_po_wpisaniu(False)] == [["allow", None], [None, None]])
+sprawdz("silnik mówi o udanym wpisaniu, a terminal nie pisze wśród zrzutów strony", a.opcje().hooks["PostToolUse"][0].matcher == P + "type" and str(a.katalog / ap.ZRZUTY) in a.opcje().sandbox["filesystem"]["denyWrite"])
 sprawdz("tryb auto włączony", a.opcje().permission_mode == "auto" and "PermissionDenied" in a.opcje().hooks)
 
 # --- podgląd: plan, kroki, widok ---

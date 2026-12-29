@@ -161,6 +161,7 @@ sprawdz([na_stronie("type", n, submit=True) for n in (*DWA_W_JEDNYM, "Escribe pa
 
 def enter_na_stronie(pole):
     na_stronie("type", pole)
+    stan.pole = stan.wpisuje   # wpisanie się udało
     return ap.ocen(ap.PRZEGLADARKA + "press_key", {"key": "Enter"}, stan)[0]
 
 
