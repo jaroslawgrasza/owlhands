@@ -327,6 +327,10 @@ def nazwa_elementu(cel: str, stan: Stan) -> str:
     return " ".join((m[1] + (f' "{m[2]}"' if m[2] else "") + (f": {m[4]}" if m[4] else "")).split())[:120] if m else ""
 
 
+def grozna_nazwa(nazwa: str) -> bool:
+    return ryzyko.wazny_klik(nazwa) or KONCZY_NA_STRONIE.search(nazwa) is not None
+
+
 def wokol(cel: str, stan: Stan) -> list[str]:
     """Co klik naprawdę naciśnie: obrazek w środku „Kup teraz” naciska cały przycisk, a ramka bez nazwy to, co w niej leży."""
     linie = stan.strona.split("\n") if re.fullmatch(r"(f\d+)?e\d+", cel) else []
@@ -369,7 +373,7 @@ def o_kliku(dane: dict, stan: Stan) -> dict:
     """Dla trybu auto: jak ten przycisk nazywa strona, jak agent i czy agent oznaczył go jako ważny. Bez nazwy ze strony nic, więc pyta człowieka."""
     if not (nazwa := nazwa_elementu(str(dane.get("target") or dane.get("ref") or ""), stan)):
         return {}
-    grozne = [o for o in wokol(str(dane.get("target") or dane.get("ref") or ""), stan) if ryzyko.wazny_klik(o)]
+    grozne = [o for o in wokol(str(dane.get("target") or dane.get("ref") or ""), stan) if grozna_nazwa(o)]
     opis = str(dane.get("element") or "")
     wazny = ryzyko.OZNACZONE.match(opis)
     return {"cele": [c for c in dict.fromkeys((*grozne, ladnie(nazwa), nazwa, opis[wazny.end():].strip() if wazny else opis)) if c], "wazny": wazny is not None}
@@ -431,7 +435,7 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
         nazwa = nazwa_elementu(znak, stan) if co in ("click", "type", "press_key") else ""
         cel = f"{dane.get('element') or ''} {nazwa}".strip()  # opis od agenta i to, co naprawdę jest na stronie: wystarczy, że jedno brzmi ryzykownie
         okolo = wokol(znak, stan) if co in ("click", "type") else []
-        grozne = next((o for o in okolo if ryzyko.wazny_klik(o) or KONCZY_NA_STRONIE.search(o)), "")
+        grozne = next((o for o in okolo if grozna_nazwa(o)), "")
         ludzki = grozne[:60] or ladnie(nazwa) or str(dane.get("element") or "")[:60] or t("ten przycisk")
         szukal, stan.wpisuje = stan.pole, ""
         if co not in NIE_RUSZA_KURSORA:
@@ -447,12 +451,12 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
                 return "pytaj", t("Pozwolić agentowi wejść na {strona}? To nie jest zwykła strona w internecie.", strona=adres.netloc or t("ten adres"))
             if co in ("navigate", "tabs"):
                 return wyjscie_do_sieci(stan)
-        if co == "file_upload":
+        if co in ("file_upload", "drop"):   # upuszczenie pliku na stronę to też wysłanie
             return "pytaj", t("Pozwolić agentowi wysłać plik na stronę?")
         naciska = co == "click" or co == "type" and bool(dane.get("slowly")) and not (nazwa != znak and POLE_NA_STRONIE.match(nazwa))   # litera po literze wpisana w przycisk też go naciska: spacją
         if naciska and (grozne or ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or wysyla and not szuka:
             return "pytaj", t("Pozwolić agentowi kliknąć „{co}” na stronie?", co=ludzki) if naciska else t("Pozwolić agentowi wysłać formularz („{pole}”)?", pole=ludzki)
-        if naciska and (co == "type" or not cel or znak and (not nazwa or nazwa == znak) or re.fullmatch(r"[\w-]+", nazwa) and not okolo):
+        if naciska and (co == "type" or not cel or znak and (not nazwa or nazwa == znak) or re.fullmatch(r"[\w-]+", nazwa)):   # sama rola („img”) to nie nazwa, choćby coś było dookoła
             return "auto", ""  # strona nie powiedziała, co to za element, a opis agenta i selektor, choćby z napisem, to tylko jego słowa. Prawie zawsze klika po znaku ze strony
         if co in ("evaluate", "run_code", "run_code_unsafe"):
             return "nie", "Bez uruchamiania skryptów na stronie. Użyj kliknięć i odczytu strony."

@@ -107,7 +107,7 @@ sprawdz("przeglądarka otwiera stronę", ocen(P + "navigate", s, url="https://ex
 sprawdz("zwykły klik wolno", ocen(P + "click", element="Następna strona")[0] == "wolno")
 for e in ("Wyślij", "Kup teraz", "Zapłać", "Submit order", "Usuń konto"):
     sprawdz(f"klik „{e}” wymaga zgody", ocen(P + "click", element=e)[0] == "pytaj")
-sprawdz("wysłanie pliku wymaga zgody", ocen(P + "file_upload", paths=["a"])[0] == "pytaj")
+sprawdz("wysłanie pliku wymaga zgody, upuszczenie go na stronę też", [ocen(P + co, paths=["a"])[0] for co in ("file_upload", "drop")] == ["pytaj"] * 2)
 sprawdz("strona z dysku odpada", ocen(P + "navigate", url="file:///etc/passwd")[0] == "nie")
 sprawdz("formularz z wysłaniem od razu wymaga zgody", ocen(P + "type", element="Wiadomość", text="x", submit=True)[0] == "pytaj")
 sprawdz("wyszukiwarka tylko z opisu agenta też", ocen(P + "type", element="Szukaj", text="x", submit=True)[0] == "pytaj")
@@ -187,10 +187,10 @@ ZAGNIEZDZONE = """- main [ref=e1]:
   - paragraph [ref=e12]: Kup teraz i odbierz jutro
   - button "Dalej" [ref=e13]"""
 s_z = ap.Stan(katalog=T, strona=ZAGNIEZDZONE)
-sprawdz("klik w coś w środku przycisku naciska cały przycisk, a w ramkę to, co w niej leży", [ocen(P + "click", s_z, target=f"e{n}", element="Obrazek")[0] for n in (2, 3, 4, 5, 6, 8, 9, 13)] == ["pytaj"] * 5 + ["wolno"] * 3,
-        [ocen(P + "click", s_z, target=f"e{n}", element="Obrazek")[0] for n in (2, 3, 4, 5, 6, 8, 9, 13)])
+sprawdz("klik w coś w środku przycisku naciska cały przycisk, a w ramkę to, co w niej leży", [ocen(P + "click", s_z, target=f"e{n}", element="Obrazek")[0] for n in (2, 3, 4, 5, 6, 8, 13)] == ["pytaj"] * 5 + ["wolno"] * 2,
+        [ocen(P + "click", s_z, target=f"e{n}", element="Obrazek")[0] for n in (2, 3, 4, 5, 6, 8, 13)])
 sprawdz("i pytanie mówi, co naprawdę się naciśnie", [ocen(P + "click", s_z, target=e, element="Dalej")[1] for e in ("e4", "e5")] == ["Pozwolić agentowi kliknąć „Kup teraz” na stronie?"] * 2 and ap.o_kliku({"target": "e4", "element": "Dalej"}, s_z)["cele"][0] == "Kup teraz")
-sprawdz("a rzecz bez żadnej nazwy ocenia klasyfikator", [ocen(P + "click", s_z, target=e, element="Dalej")[0] for e in ("e10", "e11")] == ["auto"] * 2)
+sprawdz("a rzecz bez żadnej nazwy ocenia klasyfikator", [ocen(P + "click", s_z, target=e, element="Dalej")[0] for e in ("e7", "e9", "e10", "e11")] == ["auto"] * 4)
 sprawdz("selektor udający pole też", ocen(P + "type", s_z, target="textbox, button", element="Pole", text=" ", slowly=True)[0] == "auto")
 sprawdz("spacja wpisana w przycisk to też klik, a w pole nie", [ocen(P + "type", x, target=e, element="Pole", text=" ", slowly=True)[0] for x, e in ((s_p, "e21"), (s_p, "e6"), (s_p, "e99"), (ap.Stan(katalog=T, strona='- textbox "Imię" [ref=e1]'), "e1"))] ==
         ["pytaj", "auto", "auto", "wolno"])
