@@ -21,8 +21,11 @@ import przod  # noqa: E402
 import rece  # noqa: E402
 import skroty  # noqa: E402
 import sowa2  # noqa: E402
+import uprawnienia  # noqa: E402
 from udawany_ekran import Ekran  # noqa: E402
 
+uprawnienia.dostepnosc = uprawnienia.ekran = lambda: True   # maszyna GitHuba nie ma tych zgód, a testy i tak niczego naprawdę nie klikają
+uprawnienia.stan = lambda: uprawnienia.Stan(True, True)
 astra.CODEX = [Path("/nie/ma/codex")]     # próby nie stawiają prawdziwej Astry
 
 EKRANY = [(1, (0, 0, 1728, 1117))]                 # test może dołożyć drugi: atrapa.EKRANY.append((2, (1728, 0, 1920, 1080)))

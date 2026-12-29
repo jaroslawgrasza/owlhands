@@ -35,6 +35,7 @@ import ryzyko
 import skroty
 import tajemnice
 import tlo
+import uprawnienia
 from jezyk import t, wszystkie
 from oko import BrakObrazu
 from skroty import przegladarki
@@ -171,9 +172,10 @@ def czego_brakuje() -> str:
     """Dlaczego praca w oknach nie zadziała; pusty napis, gdy wszystko jest."""
     if not tlo.dostepne():
         return "Ten system nie pozwala klikać w tle (po aktualizacji zmieniły się jego wewnętrzne funkcje)"
-    if not tlo.AX.AXIsProcessTrusted():
+    zgody = uprawnienia.stan()   # proces agentów żyje długo, a sam nie zauważyłby zgody na ekran danej albo cofniętej po jego starcie
+    if zgody.dostepnosc is False:
         return "Owlhands nie ma zgody na Dostępność w Ustawieniach systemowych"
-    if not Quartz.CGPreflightScreenCaptureAccess():
+    if zgody.ekran is False:
         return "Owlhands nie ma zgody na nagrywanie ekranu w Ustawieniach systemowych"
     return ""
 

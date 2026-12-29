@@ -54,6 +54,8 @@ EKRAN = [
 NA_EKRANIE = {n["name"] for n in EKRAN}
 OGLADA = {"screenshot", "zoom", "wait", "wybierz_ekran"}                      # wolno od razu, także zanim zdanie się skończy
 POZA_EKRANEM = {"moj_ekran", "agenci"}   # ich skutku nie widać na ekranie użytkownika, więc powtórkę poznajemy po odpowiedzi
+RECE = po_nazwie.AKCJE | NA_EKRANIE - OGLADA | {"uloz_okna", "moj_ekran", "refleks"}   # bez zgody na Dostępność macOS wyrzuca je po cichu
+BEZ_KLIKANIA = {"zobacz", "lista", "zamknij", "popatrz", "czekaj", "stop"}   # to „co” własnego ekranu i Refleksu niczego nie klika
 NIE_KOLKO = {"refleks", "dyzur"}   # gra i strona w tle mają własną miarę postępu (refleks.Miara), a „czekaj” w kółko jest tam zwykłą pracą
 BEZ_ZRZUTU = {"posluchaj", "rysuj", "zlec_agentowi", "agenci", "wycisz_mikrofon", "patrz_przez_kamere", "rozmawiaj_na_glos", "wiesci_z_sesji", "patrz_na_ekran", "tryb_auto", "widziane", "media", "moj_ekran", "pokaz_widget", "aplikacja_w_notchu", "przeczytane"} | linie.PAMIECI | linie.POR | linie.CZEKANIA   # nic nie zmieniają na ekranie, więc nie ma czego oglądać
 
@@ -354,6 +356,7 @@ class Wykonawca:
         """Przewijanie bez modelu (skroty.przewijanie). Nie jest drogą do zapamiętania: zna je program."""
         if self.z.slad:
             self.z.slad.obce = True
+        self.sowa.wymagaj_rak()
         self.po_nazwie.przed("scroll")
         self.pulpit.przewin_okno(kierunek, ile)
         self.po_nazwie.po("scroll", None)
@@ -504,6 +507,12 @@ class Wykonawca:
         if nazwa == "nieczytelne":
             self.z.zaczete += 1
             raise ToolError(f"Nie rozumiem linii „{dane['linia'][:80]}”. Zapisz akcję dokładnie tak, jak w opisie.")
+        if nazwa in RECE and dane.get("co") not in BEZ_KLIKANIA:
+            try:
+                self.sowa.wymagaj_rak()
+            except ToolError:
+                self.z.zaczete += 1
+                raise
         if nazwa in linie.PAMIECI and self.sowa.dosw:
             return [tekst(self.sowa.dosw.wykonaj(nazwa, dane))]
         if nazwa == "widziane":

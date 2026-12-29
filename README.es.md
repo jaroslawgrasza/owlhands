@@ -6,7 +6,7 @@
 
 Un búho que vive en el notch de tu Mac. Tú hablas, y él mira la pantalla y hace clic, escribe y arrastra. El dibujo de arriba lo pintó él solo.
 
-Trabaja con su propio cursor, así que el tuyo sigue en tu mano. Antes de enviar, pagar o eliminar algo, pregunta. Di «para» y lo deja todo.
+Trabaja con su propio cursor, así que el tuyo sigue en tu mano. Antes de pagar o eliminar algo, pregunta, y antes de enviar también, salvo que le hayas dicho que envíe. Di «para» y lo deja todo.
 
 Habla español, inglés y polaco. Una instalación nueva toma el idioma de tu Mac, y puedes cambiarlo en el notch.
 
@@ -28,6 +28,19 @@ git clone https://github.com/jaroslawgrasza/owlhands ~/Owlhands && ~/Owlhands/in
 
 El script lo compila todo en tu Mac a partir del código de este repositorio y deja dos apps pequeñas en `~/Applications`. Después, macOS pide tres permisos (micrófono, accesibilidad y grabación de pantalla) y Owlhands pide una clave de Soniox.
 
+### Permisos
+
+macOS concede cada uno por separado, así que uno puede estar desactivado mientras los demás funcionan. Están todos en Ajustes del Sistema, en Privacidad y seguridad:
+
+| | para qué sirve | si está desactivado |
+|---|---|---|
+| **Micrófono** | oírte | no reacciona a tu voz |
+| **Grabación de pantalla y del audio del sistema** | ver la pantalla | te oye, pero no tiene imagen con la que trabajar |
+| **Accesibilidad** | hacer clic, escribir y leer los nombres de los botones | te oye y ve la pantalla, pero ningún clic llega |
+| **Cámara** | gestos con la mano, solo si los activas | todo lo demás funciona |
+
+Owlhands no se inicia hasta que los tres primeros están activados. Antes de empezar a escuchar, comprueba otra vez la grabación de pantalla y la accesibilidad y anota las dos en su registro. Si falta una, o la desactivas más tarde, dice cuál en lugar de hacer clic en el vacío.
+
 ### Qué necesitas
 
 | | |
@@ -48,6 +61,15 @@ El script lo compila todo en tu Mac a partir del código de este repositorio y d
 | «Para» | lo deja todo |
 
 A los juegos de la web juegan pequeños programas que Owlhands escribe sobre la marcha. Con un juego nuevo suele necesitar varios intentos.
+
+## Cuándo pregunta antes
+
+Puede oírte mal, y hay cosas que no se pueden deshacer. Por eso se detiene y espera tu «sí»:
+
+- **Pagar y eliminar:** también cuando le pides justo eso.
+- **Enviar:** salvo que digas tú «envía». «Escríbele a Ana que llego tarde» te espera; «escríbele a Ana que llego tarde y envíalo», no. Si quieres que pregunte siempre, pon Cautela en el notch en «pregunta ante cambios».
+
+Si no contestas, es un no. En el modo automático, desactivado hasta que lo actives, un segundo modelo decide sobre las cosas pequeñas. Pagar y eliminar para siempre te lo sigue preguntando a ti.
 
 ## Qué sale de tu Mac
 

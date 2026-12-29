@@ -6,7 +6,7 @@
 
 An owl that lives in your Mac's notch. You talk, it looks at your screen and does the clicking, typing and dragging itself. It painted the picture above.
 
-It works with its own pointer, so yours stays in your hand. Before it sends, pays for or deletes anything, it asks. Say "stop" and it stops.
+It works with its own pointer, so yours stays in your hand. Before it pays for or deletes anything, it asks, and before it sends, unless you told it to send. Say "stop" and it stops.
 
 It speaks English, Polish and Spanish. A new install takes your Mac's language, and you can switch in the notch.
 
@@ -28,6 +28,19 @@ git clone https://github.com/jaroslawgrasza/owlhands ~/Owlhands && ~/Owlhands/in
 
 The script builds everything on your Mac from the source in this repo and puts two small apps in `~/Applications`. Then macOS asks for three permissions (microphone, accessibility, screen recording) and Owlhands asks for a Soniox key.
 
+### Permissions
+
+macOS grants each of these separately, so one can be off while the others still work. They are all in System Settings, under Privacy & Security:
+
+| | what it is for | when it is off |
+|---|---|---|
+| **Microphone** | hearing you | it does not react to your voice |
+| **Screen & System Audio Recording** | seeing the screen | it hears you, but has no picture to work from |
+| **Accessibility** | clicking, typing and reading the names of buttons | it hears you and sees the screen, but no click arrives |
+| **Camera** | hand gestures, only if you turn them on | everything else works |
+
+Owlhands does not start until the first three are on. Before it starts listening it checks Screen Recording and Accessibility once more and writes both to its log. If one is missing, or you turn it off later, it says which one instead of clicking into nothing.
+
 ### What you need
 
 | | |
@@ -48,6 +61,15 @@ The script builds everything on your Mac from the source in this repo and puts t
 | "Stop" | drops everything |
 
 The games on the site are played by small programs that Owlhands writes for itself on the spot. A new game usually takes it a few tries.
+
+## When it asks first
+
+It can mishear you, and some things cannot be undone. So it stops and waits for your "yes":
+
+- **Paying and deleting:** also when you asked for exactly that.
+- **Sending:** unless you said "send" yourself. "Write to Anna that I'll be late" waits for you, "write to Anna that I'll be late and send it" does not. To be asked every time, set Caution in the notch to "asks before changes".
+
+No answer means no. In auto mode, which is off until you turn it on, a second model decides about the small things. Paying and deleting for good still come to you.
 
 ## What leaves your Mac
 

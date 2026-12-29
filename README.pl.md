@@ -6,7 +6,7 @@
 
 Sowa, która mieszka w notchu Maca. Mówisz, a ona patrzy na ekran i sama klika, pisze i przeciąga. Obrazek wyżej namalowała sama.
 
-Ma własny wskaźnik, więc Twój zostaje w Twojej ręce. Zanim coś wyśle, kupi albo usunie, pyta. Słowo „stop” przerywa wszystko.
+Ma własny wskaźnik, więc Twój zostaje w Twojej ręce. Zanim coś kupi albo usunie, pyta, a zanim wyśle, też, chyba że każesz wysłać. Słowo „stop” przerywa wszystko.
 
 Mówi po polsku, angielsku i hiszpańsku. Nowa instalacja bierze język Maca, a zmienisz go w notchu.
 
@@ -28,6 +28,19 @@ git clone https://github.com/jaroslawgrasza/owlhands ~/Owlhands && ~/Owlhands/in
 
 Skrypt buduje wszystko na Twoim Macu ze źródeł z tego repo i wkłada dwie małe aplikacje do `~/Applications`. Potem macOS pyta o trzy zgody (mikrofon, dostępność, nagrywanie ekranu), a Owlhands o klucz Soniox.
 
+### Zgody
+
+macOS daje każdą z nich osobno, więc jedna może być wyłączona, gdy reszta działa. Wszystkie są w Ustawieniach systemowych, w Prywatność i ochrona:
+
+| | do czego | gdy jest wyłączona |
+|---|---|---|
+| **Mikrofon** | słyszy Cię | nie reaguje na głos |
+| **Nagrywanie ekranu i dźwięku systemowego** | widzi ekran | słyszy Cię, ale nie ma obrazu, według którego mogłaby pracować |
+| **Dostępność** | klika, pisze i czyta nazwy przycisków | słyszy Cię i widzi ekran, ale żadne kliknięcie nie dociera |
+| **Kamera** | gesty dłoni, tylko gdy je włączysz | reszta działa |
+
+Owlhands nie wystartuje, dopóki nie ma trzech pierwszych. Zanim zacznie słuchać, jeszcze raz sprawdza nagrywanie ekranu i dostępność i zapisuje obie w dzienniku. Gdy którejś brakuje albo wyłączysz ją później, mówi której, zamiast klikać w próżnię.
+
 ### Czego potrzebujesz
 
 | | |
@@ -48,6 +61,15 @@ Skrypt buduje wszystko na Twoim Macu ze źródeł z tego repo i wkłada dwie ma�
 | „Stop” | rzuci wszystko |
 
 W gry ze strony grają małe programy, które Owlhands pisze sobie na poczekaniu. Nowej gry uczy się zwykle przez kilka prób.
+
+## Kiedy najpierw pyta
+
+Może się przesłyszeć, a niektórych rzeczy nie da się cofnąć. Dlatego staje i czeka na Twoje „tak”:
+
+- **Płacenie i usuwanie:** także wtedy, gdy prosisz dokładnie o to.
+- **Wysyłanie:** chyba że powiesz „wyślij”. „Napisz Ani, że się spóźnię” czeka na Ciebie, a „napisz Ani, że się spóźnię, i wyślij” już nie. Jeśli ma pytać za każdym razem, ustaw w notchu Ostrożność na „pyta przy zmianach”.
+
+Brak odpowiedzi znaczy „nie”. W trybie auto, który jest wyłączony, dopóki go nie włączysz, o drobiazgach decyduje drugi model. O płacenie i kasowanie na dobre dalej pyta Ciebie.
 
 ## Co wychodzi z Twojego Maca
 

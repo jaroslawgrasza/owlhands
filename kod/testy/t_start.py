@@ -9,7 +9,7 @@ from types import SimpleNamespace as NS
 
 from atrapa import sowa2
 
-BLEDY, obroty, zamykanie = [], [], []
+BLEDY, obroty, zamykanie, mowi = [], [], [], []
 
 
 def sprawdz(warunek, opis, info=""):
@@ -38,7 +38,7 @@ class Sowa:
         self.oko, self.przez_api, self.wyciszona, self.pokaz = NS(rozmiar=(1, 1)), False, NS(value=True), nic
         self.ucho_gotowe, self.sesje, self.zegar = threading.Event(), NS(w_tle=nic), nic
         self.pasek, self.czuwa, self.od_paska, self.powiedz_o_przerwanych = None, False, nic, nic
-        self.telefon, self.sluchacz = None, nic
+        self.telefon, self.sluchacz, self.odpowiedz = None, nic, lambda tekst: mowi.append((time.time(), tekst))
         self.widzi = NS(w_tle=lambda koniec: (patrzyla.append(time.time()), koniec.wait(), time.sleep(.1), zamykanie.append("podgląd ekranu")))
         self.czekanie = NS(w_tle=lambda koniec: (patrzyla.append(time.time()), koniec.wait(), time.sleep(.3), zamykanie.append("czekanie na zmianę")))
         self.slowa = NS(w_tle=nic, pamiec=None, lista=[])
@@ -61,10 +61,12 @@ def telefon_padl(*a, **k): raise OSError("telefon nie wstał")
 
 sowa2.telefon.Telefon = telefon_padl   # najgorszy przypadek: Sowa ma wstać i bez niego
 os.environ["SONIOX_API_KEY"] = "x"
+sowa2.uprawnienia.stan = lambda: sowa2.uprawnienia.Stan(False, True)   # zgodę cofnięto, gdy nie działała, a wstała bez Owlhands.app
 od = time.time()
 sowa2.uruchom(Namespace(tekst=None, model="", effort="", szybko=False), sowa2.DZIENNIK / "zapis" / "x.log")
 sprawdz(sum(t < od + 0.7 for t in obroty) > 5, "pętla AppKit kręci się, zanim ucho się zgłosi", [round(t - od, 2) for t in obroty[:5]])
 sprawdz(praca and praca[0] < od + 0.7, "wieści od agentów i rozmowa na głos też na nie nie czekają", [round(t - od, 2) for t in praca])
+sprawdz(len(mowi) == 1 and mowi[0][0] < od + 0.7 and "Dostępność" in mowi[0][1], "o braku zgody macOS mówi, zanim ucho się zgłosi i padnie pierwsze polecenie", mowi)
 
 # Sprzątanie trwa kilka sekund, a silnik i notch dostają od Sowa.app ten sam sygnał co Sowa. Zadanie, które wtedy trwa, nie może w tym czasie klikać.
 sprawdz(zamykanie == ["zadanie", "ucho", "podgląd ekranu", "czekanie na zmianę", "rozmowa", "dyżury", "agenci"], "przy zamykaniu najpierw staje zadanie, a na zamknięcie obu podglądów ekranu Sowa czeka", zamykanie)

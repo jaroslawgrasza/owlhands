@@ -105,6 +105,7 @@ import zwinnosc
 from pamiec import to_sowa
 import sluch as sluch_mod
 import telefon
+import uprawnienia
 import ustawienia as ustawienia_mod
 import widgety as widgety_mod
 import widzi
@@ -2929,12 +2930,19 @@ class Sowa2:
         zmienia = grozne or rola in nazwy.PRZELACZNIKI or ZMIENIA.search(cel) is not None or bool(klawisze & {"return", "enter"})
         return zmienia and poziom == ustawienia_mod.ZMIANY or z.z_przycisku() and grozne
 
+    def wymagaj_rak(self):
+        """Bez zgody na Dostępność macOS wyrzuca kliknięcia i klawisze bez błędu, a zgodę można cofnąć w każdej chwili. Lepiej powiedzieć to modelowi, niż klikać w próżnię."""
+        if not self.arg.na_sucho and not uprawnienia.dostepnosc():
+            raise ToolError(uprawnienia.BEZ_RAK)
+
     def zgoda_dla_sdk(self, z: Zadanie, pulpit: Pulpit, kontekst) -> bool:
         """Na zwykłe „nie” SDK odpowiada modelowi „użytkownik nie pozwolił, nie próbuj ponownie”, także gdy użytkownik
         powiedział „wysyłaj” albo milczał. Model pisał wtedy „dwa razy nie zatwierdziłeś”. Dlatego powód podajemy sami."""
         z.czemu_nie = ""
         if kontekst.member not in PATRZENIE:
             z.zaczete += 1
+        if kontekst.member in narzedzia.RECE:   # z kluczem API akcje idą prosto tędy, a nie przez Wykonawcę
+            self.wymagaj_rak()
         if self.potwierdz(z, pulpit, kontekst):
             return True
         z.wstrzymana = True
@@ -5094,7 +5102,7 @@ class Sowa2:
                 odpowiedz = ""
                 tresc = self.tresc_dopiskow(z) + self.obraz_po_akcji(z, pulpit)
         except oko_mod.BrakObrazu:
-            blad_tekst = t("Mac nie oddaje obrazu ekranu. Powtórz za chwilę.")
+            blad_tekst = uprawnienia.po_braku_obrazu()
         except Exception as blad:  # noqa: BLE001
             if not z.stop.is_set():
                 blad_tekst = t("Coś poszło nie tak: {co}.", co=type(blad).__name__)
@@ -5356,7 +5364,7 @@ class Sowa2:
         except anthropic.APIConnectionError:
             blad_tekst = t("Nie ma połączenia z modelem.")
         except oko_mod.BrakObrazu:
-            blad_tekst = t("Mac nie oddaje obrazu ekranu. Powtórz za chwilę.")
+            blad_tekst = uprawnienia.po_braku_obrazu()
         except Exception as blad:  # noqa: BLE001
             if not z.stop.is_set():
                 blad_tekst = t("Coś poszło nie tak: {co}.", co=type(blad).__name__)
@@ -6026,6 +6034,8 @@ def uruchom(arg, plik: Path) -> bool:
     threading.Thread(target=sowa.na_glos.slady.usun, daemon=True).start()   # rozmowy, których poprzednia Sowa nie zdążyła usunąć u Soniox
     print(f"model {arg.model}, effort {arg.effort}{', fast' if arg.szybko else ''}, zrzut {sowa.oko.rozmiar[0]}x{sowa.oko.rozmiar[1]}, "
           f"{'płatne API' if sowa.przez_api else 'abonament Claude'}, ucho Soniox, zapis {plik.relative_to(DZIENNIK.parent)}")
+    zgody_macos = uprawnienia.stan()
+    print(f"zgody macOS: {uprawnienia.opis(zgody_macos)}")
     try:
         if arg.tekst:
             for polecenie in arg.tekst:
@@ -6060,6 +6070,8 @@ def uruchom(arg, plik: Path) -> bool:
             sowa.powiedz_o_przerwanych()
             if os.environ.pop("OWLHANDS_NOWY_JEZYK", None):
                 sowa.odpowiedz(t("Od teraz mów do mnie po polsku."))
+            if brak := uprawnienia.zdanie(zgody_macos):   # zanim padnie pierwsze polecenie, a nie dopiero wtedy, gdy nic się po nim nie stanie
+                sowa.odpowiedz(brak)
             try:
                 sowa.dyzury.wznow()
             except Exception as blad:  # noqa: BLE001  (to dodatek, jak telefon)

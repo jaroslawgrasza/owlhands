@@ -15,6 +15,18 @@
   "en": "I don’t have permission to use the camera. You can give it to me in System Settings: Privacy & Security, Camera.",
   "es": "No tengo permiso para usar la cámara. Me lo puedes dar en Ajustes del Sistema: Privacidad y seguridad, Cámara."
  },
+ "Nie widzę ekranu i nie mogę klikać. Włącz Owlhands w Ustawieniach, w Prywatność i ochrona, w dwóch miejscach: Dostępność oraz Nagrywanie ekranu i dźwięku systemowego. Potem otwórz mnie jeszcze raz.": {
+  "en": "I can’t see the screen and I can’t click. Turn Owlhands on in System Settings, under Privacy & Security, in two places: Accessibility and Screen & System Audio Recording. Then open me again.",
+  "es": "No veo la pantalla y no puedo hacer clic. Activa Owlhands en Ajustes del Sistema, en Privacidad y seguridad, en dos sitios: Accesibilidad y Grabación de pantalla y del audio del sistema. Luego vuelve a abrirme."
+ },
+ "Widzę ekran, ale nie mogę klikać ani pisać. Włącz Owlhands w Ustawieniach: Prywatność i ochrona, Dostępność.": {
+  "en": "I can see the screen, but I can’t click or type. Turn Owlhands on in System Settings: Privacy & Security, Accessibility.",
+  "es": "Veo la pantalla, pero no puedo hacer clic ni escribir. Activa Owlhands en Ajustes del Sistema: Privacidad y seguridad, Accesibilidad."
+ },
+ "Nie widzę ekranu, bo nie mam na to zgody. Włącz Owlhands w Ustawieniach: Prywatność i ochrona, Nagrywanie ekranu i dźwięku systemowego. Potem otwórz mnie jeszcze raz.": {
+  "en": "I can’t see the screen because I don’t have permission. Turn Owlhands on in System Settings: Privacy & Security, Screen & System Audio Recording. Then open me again.",
+  "es": "No veo la pantalla porque no tengo permiso. Activa Owlhands en Ajustes del Sistema: Privacidad y seguridad, Grabación de pantalla y del audio del sistema. Luego vuelve a abrirme."
+ },
  "Nie mogę patrzeć: {powod}.": {
   "en": "I can’t look: {powod}.",
   "es": "No puedo mirar: {powod}."

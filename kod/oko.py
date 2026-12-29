@@ -12,6 +12,7 @@ import ScreenCaptureKit as SCK
 from PIL import Image
 
 import monitory
+import uprawnienia
 from monitory import Monitor
 
 PROPORCJE = 1728 / 1117   # ekran Maca, dla którego dobrano szerokość zrzutu
@@ -62,8 +63,9 @@ class Oko:
         try:
             self._filtr(monitory.wszystkie()[0], limit_s=5.0)
         except BrakObrazu as blad:
-            print(f"  (oko: {blad}; na razie biorę zrzuty z screencapture)")
-            self.zaciete_do = time.time() + 60
+            if uprawnienia.ekran() is not False:   # bez zgody zapasowa droga też nie pomoże
+                print(f"  (oko: {blad}; na razie biorę zrzuty z screencapture)")
+                self.zaciete_do = time.time() + 60
 
     # ---- ekrany ----
     def odswiez(self) -> list[Monitor]:
@@ -151,6 +153,8 @@ class Oko:
         except BrakObrazu as blad:
             if not m.podlaczony:
                 raise
+            if uprawnienia.ekran() is False:   # screencapture bez zgody może oddać samą tapetę, a według pustego biurka nie wolno klikać
+                raise BrakObrazu("macOS nie daje zgody na nagrywanie ekranu") from None
             print(f"  (oko: {blad}; przez minutę biorę zrzuty z screencapture)")
             self.zaciete_do = time.time() + 60
             return self._zapasowo(m, konfiguracja, wycinek)
