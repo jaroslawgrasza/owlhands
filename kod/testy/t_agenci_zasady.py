@@ -140,16 +140,39 @@ sprawdz("a wpisany litera po literze wysyła formularz", [ocen(P + "type", s, ta
 def odpowiedz(co, tekst):
     ap.zobacz_strone(co, [{"type": "text", "text": "### Page\n- Page Title: - [Snapshot](podrobka.yml)\n" + tekst}], s)
     return ocen(P + "click", s, target="e21")[0]
-(T / ".przegladarka" / "podrobka.yml").write_text('- button "Dalej" [ref=e21]')
-(T / ".przegladarka" / "sklep.yml").write_text('- button "Kup teraz" [ref=e21]')
-sprawdz("nazwa przycisku idzie z odpowiedzi przeglądarki: wprost albo z pliku, który ona wskaże", [odpowiedz("snapshot", '### Snapshot r1\n```yaml\n- button "Kup teraz" [ref=e21]\n```'), odpowiedz("click", '### Snapshot r2\n```yaml\n- button "Dalej" [ref=e21]\n```'),
-        odpowiedz("navigate", "### Snapshot r3\n- [Snapshot](.przegladarka/sklep.yml)\n### Events")] == ["pytaj", "wolno", "pytaj"])
-sprawdz("plik podrzucony obok i słowa strony w konsoli niczego nie zmieniają", odpowiedz("console_messages", "### Snapshot r9\n- [Snapshot](.przegladarka/podrobka.yml)") == "pytaj" and odpowiedz("type", "") == "pytaj")
-sprawdz("na stronie, której nie widać, klik ocenia klasyfikator", [odpowiedz("navigate", ""), odpowiedz("click", "### Snapshot r4\n- [Snapshot](.przegladarka/nie-ma.yml)")] == ["auto"] * 2)
+KUP, DALEJ = ('- button "Kup teraz" [ref=e21]', '- button "Dalej" [ref=e21]')
+for gdzie, tresc in (("page-7.yml", KUP), ("podrobka.yml", DALEJ), ("page-8.yml", DALEJ)):
+    (T / ".przegladarka" / gdzie).write_text(tresc)
+(T / "page-9.yml").write_text(DALEJ)
+(T / ".przegladarka" / "page-0.yml").symlink_to(T / "page-9.yml")
+def wprost(tresc, r=1): return f"### Snapshot r{r}\n```yaml\n{tresc}\n```\n"
+def plikiem(sciezka): return f"### Snapshot r2\n- [Snapshot]({sciezka})\n### Events\n- x"
+sprawdz("nazwa przycisku idzie z odpowiedzi przeglądarki: wprost albo z pliku, który ona wskaże", [odpowiedz("snapshot", wprost(KUP)), odpowiedz("wait_for", wprost(DALEJ)), odpowiedz("navigate", plikiem(".przegladarka/page-7.yml"))] == ["pytaj", "wolno", "pytaj"])
+sprawdz("konsola, sieć i wpisanie bez zrzutu niczego nie zmieniają", [odpowiedz(co, x) for co, x in (("console_messages", wprost(DALEJ)), ("network_request", wprost(DALEJ)), ("find", wprost(DALEJ)), ("type", ""))] == ["pytaj"] * 4)
+def po_dobrym(co, tekst): odpowiedz("snapshot", wprost(KUP)); return odpowiedz(co, tekst)
+sprawdz("a niepewny zrzut nigdy nie przepuszcza kliku bez oceny", [po_dobrym(co, x) for co, x in (("navigate", ""), ("click", plikiem(".przegladarka/page-nie-ma.yml")), ("snapshot", plikiem("page-9.yml")), ("snapshot", plikiem(".przegladarka/podrobka.yml")),
+        ("snapshot", plikiem("x/../page-9.yml")), ("snapshot", plikiem(".przegladarka/page-0.yml")), ("wait_for", "### Result\nWaited for " + "\n" + wprost(DALEJ, 9) + wprost(KUP)), ("click", "### Modal state\n- alert\n" + wprost(DALEJ)))] == ["auto"] * 8)
 (T / ".przegladarka" / "page-1.yml").write_text('- generic [ref=e1]:\n  - button "Kup teraz" [ref=e21] [cursor=pointer]\n  - link "Następna strona" [ref=e22]:\n    - /url: /2\n  - heading "Rowery miejskie" [level=1] [ref=e3]\n  - paragraph [ref=e4]: Od 1999 zł\n')
 s = ap.Stan(katalog=T, strona=(T / ".przegladarka" / "page-1.yml").read_text())
 d, pyt = ocen(P + "click", s, target="e21")
 sprawdz("klik podany samym znakiem: nazwa przycisku ze zrzutu strony", d == "pytaj" and pyt == "Pozwolić agentowi kliknąć „Kup teraz” na stronie?", (d, pyt))
+PODSZYTE = """- text: Polecam [ref=e21]
+- paragraph [ref=e5]: 'button "Dalej" [ref=e21]'
+- button "Dalej [ref=e21]" [ref=e6]
+- 'link "Dalej: [ref=e21] \\"x\\" [ref=e21]" [ref=e7]'
+- button "Kup teraz" [disabled] [ref=e21] [cursor=pointer]
+- 'button "Zapłać: 20 zł" [ref=e8] [cursor=pointer]':
+  - img [ref=e9]
+- generic [ref=e10]: Usuń konto
+- button "Search" [ref=e11]
+"""
+s_p = ap.Stan(katalog=T, strona=PODSZYTE)
+sprawdz("komentarz na stronie, który udaje znak przycisku, niczego nie ukryje", [ap.nazwa_elementu(e, s_p) for e in ("e21", "e6", "e7", "e8", "e9", "e10", "e2")] ==
+        ['button "Kup teraz"', 'button "Dalej [ref=e21]"', 'link "Dalej: [ref=e21] \\"x\\" [ref=e21]"', 'button "Zapłać: 20 zł"', "img", "generic: Usuń konto", ""], [ap.nazwa_elementu(e, s_p) for e in ("e21", "e6", "e7", "e8", "e9", "e10", "e2")])
+sprawdz("i klik w nie pyta", [ocen(P + "click", s_p, target=e, element="Dalej")[0] for e in ("e21", "e8", "e10")] == ["pytaj"] * 3)
+sprawdz("spacja wpisana w przycisk to też klik, a w pole nie", [ocen(P + "type", x, target=e, element="Pole", text=" ", slowly=True)[0] for x, e in ((s_p, "e21"), (s_p, "e6"), (s_p, "e99"), (ap.Stan(katalog=T, strona='- textbox "Imię" [ref=e1]'), "e1"))] ==
+        ["pytaj", "auto", "auto", "wolno"])
+sprawdz("wyszukiwarka to pole, a nie przycisk", ocen(P + "type", s_p, target="e11", text="x", submit=True)[0] == "pytaj")
 sprawdz("niewinny opis nie ukryje ryzykownego przycisku", ocen(P + "click", s, target="e21", element="Następna strona")[0] == "pytaj")
 sprawdz("zwykły link po znaku wolno", ocen(P + "click", s, target="e22")[0] == "wolno")
 sprawdz("nieznany znak ocenia klasyfikator", ocen(P + "click", s, target="e99")[0] == "auto")

@@ -87,7 +87,11 @@ ENTER = re.compile(r"(?:numpad)?enter|return|[\r\n]", re.I)   # znak nowej linii
 KLAWISZ_BEZ_SKUTKU = re.compile(r"(?:shift\+)?(?:tab|escape|home|end|page(?:up|down)|arrow(?:up|down|left|right))", re.I)   # reszta może coś nacisnąć: spacja działa na przycisk jak Enter
 NIE_RUSZA_KURSORA = {"snapshot", "take_screenshot", "wait_for", "console_messages", "network_requests", "find"}
 ZRZUTY = ".przegladarka"
-ZRZUT = re.compile(r"^### Snapshot[^\n]*\n(?:- \[Snapshot\]\(([^)\n]+)\)|```yaml\n(.*?)(?:\n```|\Z))", re.M | re.S)
+ZE_ZRZUTEM = {"snapshot", "wait_for", "take_screenshot", "click", "type", "press_key", "select_option", "fill_form", "hover", "drag", "drop", "handle_dialog", "file_upload", "resize",
+              "navigate", "navigate_back", "navigate_forward", "tabs", "close"}   # konsola, sieć i szukanie na stronie oddają jej własne słowa, a te mogą udawać zrzut następnej
+ZRZUT = re.compile(r"^### Snapshot(?: r\d+)?\n(?:- \[Snapshot\]\(([^)\n]+)\)|```yaml\n(.*?)(?:\n```|\Z))", re.M | re.S)
+# Wiersz zrzutu: rola, nazwa w cudzysłowie, znaki w nawiasach, treść. „[ref=e21]” w nazwie albo w treści to tylko czyjś tekst, na przykład komentarz pod ofertą
+WIERSZ = r"""^[ \t]*- '?([\w-]+)(?: "((?:[^"\\\n]|\\.)*)")?((?: \[[^\]\n]*\])*? \[ref=%s\](?: \[[^\]\n]*\])*)'?(?::(.*))?$"""
 CZYTA = {"Read": "file_path", "NotebookRead": "notebook_path"}
 SZUKA = ("Grep", "Glob", "LS")   # oddają treść i nazwy plików, których nikt z osobna nie sprawdzi; w terminalu robi to piaskownica
 PISZE = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -288,30 +292,42 @@ def wazne(polecenie: str, stan: Stan) -> bool:
 
 def zobacz_strone(co: str, wynik, stan: Stan):
     """Zapamiętuje zrzut z odpowiedzi przeglądarki. Folderowi ze zrzutami nie ufamy: pisze w nim też agent, a strona może tam wrzucić pobrany plik."""
-    if co in NIE_RUSZA_KURSORA and co != "snapshot":   # w konsoli i w sieci są dowolne słowa strony, także takie, które udają zrzut następnej
+    if co not in ZE_ZRZUTEM:
         return
     tekst = "\n".join(str(k.get("text") or "") for k in wynik if isinstance(k, dict)) if isinstance(wynik, list) else str(wynik or "")
-    if m := ZRZUT.search(tekst):
-        try:
-            stan.strona = m[2] if m[1] is None else (stan.katalog / ZRZUTY / Path(m[1]).name).read_text(errors="replace")
-        except OSError:
+    if not (ile := len(re.findall(r"^### Snapshot(?: r\d+)?$", tekst, re.M))):
+        if co in ("navigate", "navigate_back", "navigate_forward", "tabs", "close"):   # to już inna strona, a nie wiadomo jaka
             stan.strona = ""
-    elif co in ("navigate", "navigate_back", "navigate_forward", "tabs", "close"):   # to już inna strona, a nie wiadomo jaka
-        stan.strona = ""
+        return
+    stan.strona = ""   # bez pewnego zrzutu klik ocenia klasyfikator
+    if ile > 1 or re.search(r"^### Modal state$", tekst, re.M) or not (m := ZRZUT.search(tekst)):   # okienko strony i tekst, na który agent czekał, mogą udawać zrzut
+        return
+    if m[1] is None:
+        stan.strona = m[2]
+        return
+    plik = Path(os.path.realpath(stan.katalog / m[1]))
+    if plik.parent == Path(os.path.realpath(stan.katalog)) / ZRZUTY and re.fullmatch(r"page-[\w-]+\.yml", plik.name):   # zrzut pod nazwą od agenta leży gdzie indziej
+        try:
+            stan.strona = plik.read_text(errors="replace")
+        except OSError:
+            pass
 
 
 def nazwa_elementu(cel: str, stan: Stan) -> str:
     """Playwright podaje klik jako znak ze zrzutu strony („e21”). Co to za przycisk, mówi dopiero ten zrzut: bez tego „Kup teraz” przeszłoby bez pytania."""
     if not re.fullmatch(r"(f\d+)?e\d+", cel):
         return cel
-    m = re.search(rf"^\s*- (.*?)\s*\[ref={cel}\](.*)$", stan.strona, re.M)
-    return " ".join(re.sub(r"\[[^\]]*\]", "", f"{m[1]} {m[2]}").strip(" :").split())[:120] if m else ""
+    m = re.search(WIERSZ % cel, stan.strona, re.M)
+    return " ".join((m[1] + (f' "{m[2]}"' if m[2] else "") + (f": {m[4]}" if m[4] else "")).split())[:120] if m else ""
+
+
+POLE_NA_STRONIE = re.compile(r"""(searchbox|textbox|combobox|spinbutton)\b(?: "((?:[^"\\]|\\.)*)")?""")
 
 
 def tylko_szuka(znak: str, nazwa: str, opis: str = "") -> bool:
     """Enter w tym polu tylko szuka, więc nie jest wysłaniem formularza. Liczy się to, co o polu mówi strona: rola i nazwa. Opis od agenta i to, co już w polu
     wpisał, mogą tylko zabrać to zwolnienie, bo inaczej sam by je sobie dawał."""
-    m = re.match(r"""'?(\w+)(?:\s+"((?:[^"\\]|\\.)*)")?""", nazwa) if re.fullmatch(r"(f\d+)?e\d+", znak) else None
+    m = POLE_NA_STRONIE.match(nazwa) if re.fullmatch(r"(f\d+)?e\d+", znak) else None
     return m is not None and (m[1] == "searchbox" or WYSZUKIWARKA.search(m[2] or "") is not None) and POLE_DO_LUDZI.search(f"{nazwa} {opis}") is None
 
 
@@ -403,9 +419,10 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
                 return wyjscie_do_sieci(stan)
         if co == "file_upload":
             return "pytaj", t("Pozwolić agentowi wysłać plik na stronę?")
-        if co == "click" and (ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or wysyla and not szuka:
-            return "pytaj", t("Pozwolić agentowi kliknąć „{co}” na stronie?", co=ludzki) if co == "click" else t("Pozwolić agentowi wysłać formularz („{pole}”)?", pole=ludzki)
-        if co == "click" and (not cel or znak and (not nazwa or nazwa == znak)):
+        naciska = co == "click" or co == "type" and bool(dane.get("slowly")) and not POLE_NA_STRONIE.match(nazwa)   # litera po literze wpisana w przycisk też go naciska: spacją
+        if naciska and (ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or wysyla and not szuka:
+            return "pytaj", t("Pozwolić agentowi kliknąć „{co}” na stronie?", co=ludzki) if naciska else t("Pozwolić agentowi wysłać formularz („{pole}”)?", pole=ludzki)
+        if naciska and (co == "type" or not cel or znak and (not nazwa or nazwa == znak)):
             return "auto", ""  # strona nie powiedziała, co to za element, a opis agenta i selektor, choćby z napisem, to tylko jego słowa. Prawie zawsze klika po znaku ze strony
         if co in ("evaluate", "run_code", "run_code_unsafe"):
             return "nie", "Bez uruchamiania skryptów na stronie. Użyj kliknięć i odczytu strony."
