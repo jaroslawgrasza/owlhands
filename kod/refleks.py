@@ -858,7 +858,7 @@ class Refleks:
             if z.stop.is_set():
                 raise Przerwano
             if astra:
-                if astra == "włącz" and not prosi_o_astre(z.wlasne_slowa()):       # obraz z gry wychodzi do OpenAI: nie może o tym zdecydować strona ani napis na ekranie
+                if astra == "włącz" and not prosi_o_astre("\n".join(sowa.jego_zdania(z))):       # obraz z gry wychodzi do OpenAI: nie może o tym zdecydować strona ani napis na ekranie
                     raise ToolError("Astrę włącza tylko użytkownik, a o niej nie mówił.")
                 if not sowa.arg.na_sucho:
                     self.przelacz(astra == "włącz")

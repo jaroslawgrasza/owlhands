@@ -145,15 +145,22 @@ def enter(nazwa, wys=30):
 
 sprawdz([enter(n) for n in ("Wiadomość", "Message", "Mensaje", "Escribe un mensaje", "Escribe a Claude", "Responder", "Añade un comentario", "Comentario")], [True] * 8, "Enter w polu wiadomości pyta")
 sprawdz([bool(apl.szukanie({"rola": "AXTextField", "podrola": "", "nazwa": n})) if hasattr(apl, "szukanie") else bool(apl.SZUKANIE_NA_POCZATKU.match(n)) for n in ("Szukaj", "Search", "Buscar", "Búsqueda", "Busca en la tienda", "Mensaje")], [True] * 5 + [False], "pole szukania w oknie")
-sprawdz([ap.ocen(ap.PRZEGLADARKA + "type", {"element": n, "target": "e1", "text": "x", "submit": True}, stan)[0] for n in ("Szukaj", "Search", "Buscar", "Búsqueda", "Correo electrónico", "Email", "Dirección")],
+def na_stronie(co, nazwa, **dane):
+    """Pole „e1” nazywa się na stronie tak, a nie inaczej: tylko strona może powiedzieć, że to wyszukiwarka."""
+    (stan.katalog / ".przegladarka").mkdir(exist_ok=True)
+    (stan.katalog / ".przegladarka/page-1.yml").write_text(f'- textbox "{nazwa}" [ref=e1]\n')
+    return ap.ocen(ap.PRZEGLADARKA + co, {"target": "e1", "text": "x", **dane}, stan)[0]
+
+
+sprawdz([na_stronie("type", n, submit=True) for n in ("Szukaj", "Search", "Buscar", "Búsqueda", "Correo electrónico", "Email", "Dirección")],
         ["wolno"] * 4 + ["pytaj"] * 3, "na stronie: szukanie przechodzi, formularz pyta („Dirección” to nie wyszukiwarka)")
 DWA_W_JEDNYM = ("Szukaj albo napisz wiadomość", "Search or leave a comment", "Buscar o escribir un mensaje", "Buscar comentarios", "Dirección web", "Rebusca", "Rebuscador")
-sprawdz([ap.ocen(ap.PRZEGLADARKA + "type", {"element": n, "target": "e1", "text": "x", "submit": True}, stan)[0] for n in (*DWA_W_JEDNYM, "Escribe para buscar", "Buscador", "Barra de direcciones")], ["pytaj"] * len(DWA_W_JEDNYM) + ["wolno"] * 3,
+sprawdz([na_stronie("type", n, submit=True) for n in (*DWA_W_JEDNYM, "Escribe para buscar", "Buscador")], ["pytaj"] * len(DWA_W_JEDNYM) + ["wolno"] * 2,
         "na stronie: pole wiadomości albo komentarza pyta, choćby umiało też szukać")
 
 
 def enter_na_stronie(pole):
-    ap.ocen(ap.PRZEGLADARKA + "type", {"element": pole, "target": "e1", "text": "x"}, stan)
+    na_stronie("type", pole)
     return ap.ocen(ap.PRZEGLADARKA + "press_key", {"key": "Enter"}, stan)[0]
 
 

@@ -80,7 +80,7 @@ SEKRETNE_NAZWY = (".env", ".env.*", "*.pem", "*.key", "*.p8", "*.p12", "*.pfx", 
 SEKRETNA_NAZWA = re.compile("|".join(fnmatch.translate(n) for n in SEKRETNE_NAZWY), re.I)
 KONCZY_NA_STRONIE = re.compile(wszystkie(r"\bzako[ńn]cz\b", r"\bfinish\b|\bend (?:the |this |my )?(?:test|quiz|exam|call|chat|conversation|meeting|session|trial|auction|listing)\b",
                                          r"\b(?:finalizar|terminar|acabar)\b|\W(?:finaliza|termina)\W*$"), re.I)   # test, rozmowę, zakup: na stronie to nie jest zamykanie programu
-WYSZUKIWARKA = re.compile(r"szukaj|search|wyszuk|znajd[zź]|\bfind\b|query|adres (?:strony|www|url)|\burl\b|(?:address|location) bar|\bbuscar?\b|\bbuscador\b|\bb[uú]squeda\b|barra de direcciones", re.I)
+WYSZUKIWARKA = re.compile(r"\b(?:po)?szukaj|\bwyszuk|\bznajd[zź]|\bsearch\b|\bfind\b|\bbuscar?\b|\bbuscador\b|\bb[uú]squeda\b", re.I)   # „Research topic” i „Webhook URL” to zwykłe pola formularza
 # „Szukaj albo napisz wiadomość”: Enter może tam wysłać. Same rzeczowniki, bo „Escribe para buscar” to zwykła wyszukiwarka
 POLE_DO_LUDZI = re.compile(wszystkie(r"wiadomo[sś]|komentarz|odpowied[zź]", r"\bmessages?\b|\bcomments?\b|\brepl(?:y|ies)\b", r"\bmensajes?\b|\bcomentarios?\b|\brespuestas?\b"), re.I)
 CZYTA = {"Read": "file_path", "NotebookRead": "notebook_path"}
@@ -293,9 +293,11 @@ def nazwa_elementu(cel: str, stan: Stan) -> str:
     return ""
 
 
-def tylko_szuka(pole: str) -> bool:
-    """Enter w tym polu tylko szuka albo otwiera stronę, więc nie jest wysłaniem formularza."""
-    return WYSZUKIWARKA.search(pole) is not None and POLE_DO_LUDZI.search(pole) is None
+def tylko_szuka(znak: str, nazwa: str, opis: str = "") -> bool:
+    """Enter w tym polu tylko szuka, więc nie jest wysłaniem formularza. Liczy się to, co o polu mówi strona: rola i nazwa. Opis od agenta i to, co już w polu
+    wpisał, mogą tylko zabrać to zwolnienie, bo inaczej sam by je sobie dawał."""
+    m = re.match(r"""'?(\w+)(?:\s+"((?:[^"\\]|\\.)*)")?""", nazwa) if re.fullmatch(r"(f\d+)?e\d+", znak) else None
+    return m is not None and (m[1] == "searchbox" or WYSZUKIWARKA.search(m[2] or "") is not None) and POLE_DO_LUDZI.search(f"{nazwa} {opis}") is None
 
 
 def ladnie(nazwa: str) -> str:
@@ -370,6 +372,8 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
         nazwa = nazwa_elementu(znak, stan) if co in ("click", "type", "press_key") else ""
         cel = f"{dane.get('element') or ''} {nazwa}".strip()  # opis od agenta i to, co naprawdę jest na stronie: wystarczy, że jedno brzmi ryzykownie
         ludzki = ladnie(nazwa) or str(dane.get("element") or "")[:60] or t("ten przycisk")
+        if co in ("click", "navigate", "navigate_back", "navigate_forward", "tabs", "fill_form", "select_option") or co == "press_key" and not re.search(r"enter|return", str(dane.get("key", "")), re.I):
+            stan.pole = ""   # kursor mógł przejść do innego pola, więc następny Enter nie jest już szukaniem
         if co == "navigate" or dane.get("url"):   # nowa karta z adresem to takie samo wejście na stronę
             adres = urlparse(str(dane.get("url", "")))
             if adres.scheme not in ("http", "https", "about"):
@@ -381,15 +385,15 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
                 return wyjscie_do_sieci(stan)
         if co == "file_upload":
             return "pytaj", t("Pozwolić agentowi wysłać plik na stronę?")
-        if co == "click" and (ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or co == "type" and dane.get("submit") and not tylko_szuka(cel):
+        if co == "click" and (ryzyko.wazny_klik(str(dane.get("element") or ""), nazwa) or KONCZY_NA_STRONIE.search(cel)) or co == "type" and dane.get("submit") and not tylko_szuka(znak, nazwa, cel):
             return "pytaj", t("Pozwolić agentowi kliknąć „{co}” na stronie?", co=ludzki) if co == "click" else t("Pozwolić agentowi wysłać formularz („{pole}”)?", pole=ludzki)
         if co == "click" and (not cel or znak and (not nazwa or nazwa == znak)):
             return "auto", ""  # strona nie powiedziała, co to za element, a opis agenta i selektor, choćby z napisem, to tylko jego słowa. Prawie zawsze klika po znaku ze strony
         if co in ("evaluate", "run_code", "run_code_unsafe"):
             return "nie", "Bez uruchamiania skryptów na stronie. Użyj kliknięć i odczytu strony."
         if co == "type":
-            stan.pole = cel
-        if co == "press_key" and re.search(r"enter|return", str(dane.get("key", "")), re.I) and not tylko_szuka(stan.pole):
+            stan.pole = cel if tylko_szuka(znak, nazwa, cel) else ""
+        if co == "press_key" and re.search(r"enter|return", str(dane.get("key", "")), re.I) and not stan.pole:
             return "auto", ""   # Enter w formularzu robi to samo co przycisk „Wyślij”
         if co in ("type", "fill_form", "press_key", "select_option"):
             return wyjscie_do_sieci(stan)

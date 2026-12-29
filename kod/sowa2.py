@@ -2773,6 +2773,11 @@ class Sowa2:
         zdanie = f" {nazwy.norm(t)} "
         return t == rozmowa_mod.BEZ_SLOW or any(n and time.time() - kiedy < auto.CUDZE_S and f" {n} " in zdanie for kiedy, n in list(self.nie_od_niego))
 
+    def jego_zdania(self, z: Zadanie) -> list[str]:
+        """Zdania, którymi użytkownik może coś włączyć na stałe: tryb auto, patrzenie na ekran, Astrę. Napis z widgetu, zadanie o porze i słowa od Omnio układa model,
+        a jemu podpowiada strona, więc wtedy nie ma żadnego."""
+        return [] if z.pora or z.z_przycisku() else [zdanie for zdanie in (z.polecenie, *z.dopowiedziane) if not self.nie_jego(zdanie)]
+
     def wczesniej(self, kto: str, z: Zadanie) -> list[str]:
         """Ostatnie zdania sprzed tego polecenia: „No to dodaj” albo „Publikuj” znaczy coś dopiero razem z nimi. Dawne „tak” dotyczyło tamtego pytania, więc go tu nie ma."""
         return [t for kiedy, czyje, t in list(self.dialog)[-14:]
@@ -4828,8 +4833,8 @@ class Sowa2:
             Gdy narzeka tylko na jedno pytanie, nie włączaj: powiedz krótko, że może włączyć tryb auto."""
             if z.stop.is_set():
                 raise Przerwane("Zadanie przerwane.")
-            jego = [zdanie for zdanie in (z.polecenie, *z.dopowiedziane) if not self.nie_jego(zdanie)]
-            if co == "włącz" and (z.pora or z.z_przycisku() or not auto.prosi_o_auto(jego, z.z_sieci) or odmawia_auto(jego)):   # do tego nie może namówić strona ani wiadomość na ekranie
+            jego = self.jego_zdania(z)
+            if co == "włącz" and (not jego or not auto.prosi_o_auto(jego, z.z_sieci) or odmawia_auto(jego)):   # do tego nie może namówić strona ani wiadomość na ekranie
                 raise ToolError("Użytkownik nie poprosił o to wprost, a tryb auto włącza tylko on. Możesz mu powiedzieć, że wystarczy " + wg(pl="„włącz tryb auto”", en="“turn on auto mode”", es="«activa el modo automático»") + ".")
             z.akcje.append(t("Włączam tryb auto") if co == "włącz" else t("Wyłączam tryb auto"))
             if self.arg.na_sucho:
@@ -4858,7 +4863,7 @@ class Sowa2:
                 raise Przerwane("Zadanie przerwane.")
             if "pomijaj" in co and not program.strip():
                 raise ToolError("Podaj program albo stronę.")
-            if co in ("włącz", "nie pomijaj") and not prosi_o_widzenie("\n".join((z.polecenie, *z.dopowiedziane)), pomijane=co == "nie pomijaj"):   # do tego nie może namówić strona ani wiadomość na ekranie
+            if co in ("włącz", "nie pomijaj") and not prosi_o_widzenie("\n".join(self.jego_zdania(z)), pomijane=co == "nie pomijaj"):   # do tego nie może namówić strona ani wiadomość na ekranie
                 raise ToolError("Użytkownik o to nie poprosił, a patrzeć na ekran bez przerwy każe Ci tylko on. Jeśli to ma sens, zapytaj go.")
             z.akcje.append({"włącz": t("Włączam stałe widzenie ekranu"), "wyłącz": t("Wyłączam stałe widzenie ekranu"), "zapomnij": t("Zapominam, co widziałam na ekranie")}.get(co) or t("Zmieniam, na co patrzę: {co}", co=program))
             if self.arg.na_sucho:

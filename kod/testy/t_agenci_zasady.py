@@ -109,9 +109,27 @@ for e in ("Wyślij", "Kup teraz", "Zapłać", "Submit order", "Usuń konto"):
 sprawdz("wysłanie pliku wymaga zgody", ocen(P + "file_upload", paths=["a"])[0] == "pytaj")
 sprawdz("strona z dysku odpada", ocen(P + "navigate", url="file:///etc/passwd")[0] == "nie")
 sprawdz("formularz z wysłaniem od razu wymaga zgody", ocen(P + "type", element="Wiadomość", text="x", submit=True)[0] == "pytaj")
-sprawdz("wyszukiwarka z Enterem nie wymaga", ocen(P + "type", element="Szukaj", text="x", submit=True)[0] == "wolno")
+sprawdz("wyszukiwarka tylko z opisu agenta też", ocen(P + "type", element="Szukaj", text="x", submit=True)[0] == "pytaj")
 T = Path(tempfile.mkdtemp(prefix="sowa-test-"))
 (T / ".przegladarka").mkdir()
+(T / ".przegladarka" / "page-0.yml").write_text("""- searchbox [ref=e1]
+- combobox "Szukaj" [ref=e2]: rowery
+- textbox "Imię" [ref=e3]: szukaj
+- textbox "Research topic" [ref=e4]
+- textbox "Webhook URL" [ref=e5]
+- textbox "Search or leave a comment" [ref=e6]
+- 'textbox "Wyszukaj: miasto" [ref=e7]'
+""")
+s = ap.Stan(katalog=T)
+sprawdz("pole, o którym strona mówi, że szuka, nie wymaga", [ocen(P + "type", s, target=t_, text="x", submit=True)[0] for t_ in ("e1", "e2", "e7")] == ["wolno"] * 3)
+sprawdz("a zwykłe pola pytają, choćby agent nazwał je wyszukiwarką albo wpisał w nie „szukaj”", [ocen(P + "type", s, target=t_, element="Szukaj", text="x", submit=True)[0] for t_ in ("e3", "e4", "e5", "e6", "e99", "#q")] == ["pytaj"] * 6)
+def enter_po(*kroki):
+    for co, dane in kroki:
+        ocen(P + co, s, **dane)
+    return ocen(P + "press_key", s, key="Enter")[0]
+w_szukaniu = ("type", {"target": "e2", "text": "x"})
+sprawdz("Enter w wyszukiwarce przechodzi, także po obejrzeniu strony", [enter_po(w_szukaniu), enter_po(w_szukaniu, ("snapshot", {}))] == ["wolno"] * 2)
+sprawdz("ale nie po przejściu do innego pola", [enter_po(w_szukaniu, x) for x in (("click", {"target": "e3"}), ("press_key", {"key": "Tab"}), ("type", {"target": "e3", "element": "Szukaj", "text": "x"}), ("navigate", {"url": "https://example.com"}))] == ["auto"] * 4)
 (T / ".przegladarka" / "page-1.yml").write_text('- generic [ref=e1]:\n  - button "Kup teraz" [ref=e21] [cursor=pointer]\n  - link "Następna strona" [ref=e22]:\n    - /url: /2\n  - heading "Rowery miejskie" [level=1] [ref=e3]\n  - paragraph [ref=e4]: Od 1999 zł\n')
 s = ap.Stan(katalog=T)
 d, pyt = ocen(P + "click", s, target="e21")

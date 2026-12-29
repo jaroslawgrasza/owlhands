@@ -49,10 +49,12 @@ def na(co, **dane): return ap.ocen(ap.PRZEGLADARKA + co, dane, stan)[0]
 
 
 sprawdz(na("type", element="Adres e-mail", text="jan@example.com", submit=True), "pytaj", "wysłanie formularza z adresem e-mail pyta („adres” to nie wyszukiwarka)")
-sprawdz(na("type", element="Szukaj", text="sowa", submit=True), "wolno", "wyszukiwarka nie")
+(stan.katalog / ".przegladarka").mkdir()
+(stan.katalog / ".przegladarka/page-1.yml").write_text('- searchbox "Szukaj w sklepie" [ref=e7]\n')
+sprawdz(na("type", target="e7", text="sowa", submit=True), "wolno", "wyszukiwarka nie")
 sprawdz(na("type", element="Twój e-mail", text="jan@example.com"), "wolno", "samo pisanie w polu nie")
 sprawdz(na("press_key", key="Enter"), "auto", "Enter w formularzu robi to samo co przycisk „Wyślij”, więc ocenia go klasyfikator")
-na("type", element="Szukaj w sklepie", text="sowa")
+na("type", target="e7", text="sowa")
 sprawdz(na("press_key", key="Enter"), "wolno", "Enter w wyszukiwarce przechodzi")
 sprawdz(na("press_key", key="PageDown"), "wolno", "inne klawisze też")
 
