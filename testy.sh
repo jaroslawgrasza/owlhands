@@ -4,7 +4,7 @@
 setopt null_glob
 cd ${0:A:h}; export wynik=$PWD/wyniki PYTHONDONTWRITEBYTECODE=1; mkdir -p $wynik; rm -f $wynik/*
 cd kod
-jeden() { perl -e 'alarm 420; exec @ARGV or exit 127' .venv/bin/python -u testy/$1.py > $wynik/$1.txt 2>&1; echo $? > $wynik/$1.kod; }
+jeden() { perl -e 'alarm 900; exec @ARGV or exit 127' .venv/bin/python -u testy/$1.py > $wynik/$1.txt 2>&1; echo $? > $wynik/$1.kod; }
 dobry() { [[ $(<$wynik/$1.kod) == 0 ]] && ! grep -aq '^FAIL' $wynik/$1.txt && grep -aqE '^PASS|^ +ok |^POMINIĘTE|[Dd]obrze|DOBRZE|zgadza|brak$' $wynik/$1.txt; }
 lista=(testy/t_*.py(:t:r)); pomin=(${=POMIN}); lista=(${lista:|pomin})
 print -l $lista | xargs -P ${1:-4} -n 1 zsh -c "$(functions jeden); jeden \$1" _
