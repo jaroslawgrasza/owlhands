@@ -147,8 +147,7 @@ sprawdz([enter(n) for n in ("Wiadomość", "Message", "Mensaje", "Escribe un men
 sprawdz([bool(apl.szukanie({"rola": "AXTextField", "podrola": "", "nazwa": n})) if hasattr(apl, "szukanie") else bool(apl.SZUKANIE_NA_POCZATKU.match(n)) for n in ("Szukaj", "Search", "Buscar", "Búsqueda", "Busca en la tienda", "Mensaje")], [True] * 5 + [False], "pole szukania w oknie")
 def na_stronie(co, nazwa, **dane):
     """Pole „e1” nazywa się na stronie tak, a nie inaczej: tylko strona może powiedzieć, że to wyszukiwarka."""
-    (stan.katalog / ".przegladarka").mkdir(exist_ok=True)
-    (stan.katalog / ".przegladarka/page-1.yml").write_text(f'- textbox "{nazwa}" [ref=e1]\n')
+    stan.strona = f'- textbox "{nazwa}" [ref=e1]'
     return ap.ocen(ap.PRZEGLADARKA + co, {"target": "e1", "text": "x", **dane}, stan)[0]
 
 

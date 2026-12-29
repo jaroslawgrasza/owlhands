@@ -83,9 +83,11 @@ KONCZY_NA_STRONIE = re.compile(wszystkie(r"\bzako[ńn]cz\b", r"\bfinish\b|\bend 
 WYSZUKIWARKA = re.compile(r"\b(?:po)?szukaj|\bwyszuk|\bznajd[zź]|\bsearch\b|\bfind\b|\bbuscar?\b|\bbuscador\b|\bb[uú]squeda\b", re.I)   # „Research topic” i „Webhook URL” to zwykłe pola formularza
 # „Szukaj albo napisz wiadomość”: Enter może tam wysłać. Same rzeczowniki, bo „Escribe para buscar” to zwykła wyszukiwarka
 POLE_DO_LUDZI = re.compile(wszystkie(r"wiadomo[sś]|komentarz|odpowied[zź]", r"\bmessages?\b|\bcomments?\b|\brepl(?:y|ies)\b", r"\bmensajes?\b|\bcomentarios?\b|\brespuestas?\b"), re.I)
-ENTER = re.compile(r"enter|return|[\r\n]", re.I)   # znak nowej linii przeglądarka też naciska jako Enter
+ENTER = re.compile(r"(?:numpad)?enter|return|[\r\n]", re.I)   # znak nowej linii przeglądarka też naciska jako Enter
+KLAWISZ_BEZ_SKUTKU = re.compile(r"(?:shift\+)?(?:tab|escape|home|end|page(?:up|down)|arrow(?:up|down|left|right))", re.I)   # reszta może coś nacisnąć: spacja działa na przycisk jak Enter
 NIE_RUSZA_KURSORA = {"snapshot", "take_screenshot", "wait_for", "console_messages", "network_requests", "find"}
-ZRZUTY = ".przegladarka"   # stąd ocen() wie, jak strona nazywa przycisk, więc pisze tu tylko przeglądarka, nigdy agent
+ZRZUTY = ".przegladarka"
+ZRZUT = re.compile(r"^### Snapshot[^\n]*\n(?:- \[Snapshot\]\(([^)\n]+)\)|```yaml\n(.*?)(?:\n```|\Z))", re.M | re.S)
 CZYTA = {"Read": "file_path", "NotebookRead": "notebook_path"}
 SZUKA = ("Grep", "Glob", "LS")   # oddają treść i nazwy plików, których nikt z osobna nie sprawdzi; w terminalu robi to piaskownica
 PISZE = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -104,6 +106,7 @@ class Stan:
     gdzie: Path | None = None   # w jakim folderze stoi terminal
     pole: str = ""              # wyszukiwarka na stronie, w której stoi kursor: Enter w niej tylko szuka
     wpisuje: str = ""           # a w tę właśnie pisze; kursor stanie w niej dopiero, gdy się uda
+    strona: str = ""            # ostatni zrzut strony: jak ona sama nazywa swoje przyciski i pola
 
 
 def ten_sam(a: Path, b: Path) -> bool:
@@ -283,23 +286,26 @@ def wazne(polecenie: str, stan: Stan) -> bool:
 
 # ---------- przeglądarka ----------
 
-def w_zrzutach(tekst: str, stan: Stan) -> bool:
-    """Czy ten plik leżałby wśród zrzutów strony. Dysk nie rozróżnia wielkości liter."""
-    return Path(str(sciezka(tekst, stan.katalog)).casefold()).is_relative_to(os.path.join(os.path.realpath(stan.katalog), ZRZUTY).casefold())
+def zobacz_strone(co: str, wynik, stan: Stan):
+    """Zapamiętuje zrzut z odpowiedzi przeglądarki. Folderowi ze zrzutami nie ufamy: pisze w nim też agent, a strona może tam wrzucić pobrany plik."""
+    if co in NIE_RUSZA_KURSORA and co != "snapshot":   # w konsoli i w sieci są dowolne słowa strony, także takie, które udają zrzut następnej
+        return
+    tekst = "\n".join(str(k.get("text") or "") for k in wynik if isinstance(k, dict)) if isinstance(wynik, list) else str(wynik or "")
+    if m := ZRZUT.search(tekst):
+        try:
+            stan.strona = m[2] if m[1] is None else (stan.katalog / ZRZUTY / Path(m[1]).name).read_text(errors="replace")
+        except OSError:
+            stan.strona = ""
+    elif co in ("navigate", "navigate_back", "navigate_forward", "tabs", "close"):   # to już inna strona, a nie wiadomo jaka
+        stan.strona = ""
 
 
 def nazwa_elementu(cel: str, stan: Stan) -> str:
     """Playwright podaje klik jako znak ze zrzutu strony („e21”). Co to za przycisk, mówi dopiero ten zrzut: bez tego „Kup teraz” przeszłoby bez pytania."""
     if not re.fullmatch(r"(f\d+)?e\d+", cel):
         return cel
-    try:
-        zrzuty = sorted((stan.katalog / ZRZUTY).glob("*.yml"), key=lambda p: p.stat().st_mtime, reverse=True)[:4]
-        for z in zrzuty:
-            if m := re.search(rf"^\s*- (.*?)\s*\[ref={cel}\](.*)$", z.read_text(errors="replace"), re.M):
-                return " ".join(re.sub(r"\[[^\]]*\]", "", f"{m[1]} {m[2]}").strip(" :").split())[:120]
-    except OSError:
-        pass
-    return ""
+    m = re.search(rf"^\s*- (.*?)\s*\[ref={cel}\](.*)$", stan.strona, re.M)
+    return " ".join(re.sub(r"\[[^\]]*\]", "", f"{m[1]} {m[2]}").strip(" :").split())[:120] if m else ""
 
 
 def tylko_szuka(znak: str, nazwa: str, opis: str = "") -> bool:
@@ -356,8 +362,6 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
         return "wolno", ""
     if narzedzie in PISZE:
         p = sciezka(str(dane.get(PISZE[narzedzie]) or ""), stan.katalog)
-        if w_zrzutach(str(p), stan):
-            return "nie", "W tym folderze pisze tylko przeglądarka. Zapisz to gdzie indziej."
         if w_srodku(p, stan.katalog):
             return "wolno", ""
         if sekret(p):
@@ -388,8 +392,6 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
             stan.pole = ""   # kursor mógł przejść do innego pola, więc następny Enter nie jest już szukaniem
         szuka = co == "type" and tylko_szuka(znak, nazwa, cel)
         wysyla = co == "type" and bool(dane.get("submit") or dane.get("slowly") and re.search(r"[\r\n]", str(dane.get("text") or "")))
-        if dane.get("filename") and w_zrzutach(str(dane["filename"]), stan):
-            return "nie", "W tym folderze zapisuje sama przeglądarka. Podaj inną nazwę pliku albo żadnej."
         if co == "navigate" or dane.get("url"):   # nowa karta z adresem to takie samo wejście na stronę
             adres = urlparse(str(dane.get("url", "")))
             if adres.scheme not in ("http", "https", "about"):
@@ -409,7 +411,8 @@ def ocen(narzedzie: str, dane: dict, stan: Stan) -> tuple[str, str]:
             return "nie", "Bez uruchamiania skryptów na stronie. Użyj kliknięć i odczytu strony."
         if szuka and not wysyla:
             stan.wpisuje = cel
-        if co == "press_key" and ENTER.search(str(dane.get("key", ""))) and not szukal:
+        klawisz = str(dane.get("key", ""))
+        if co == "press_key" and not KLAWISZ_BEZ_SKUTKU.fullmatch(klawisz) and not (szukal and ENTER.fullmatch(klawisz)):
             return "auto", ""   # Enter w formularzu robi to samo co przycisk „Wyślij”
         if co in ("type", "fill_form", "press_key", "select_option"):
             return wyjscie_do_sieci(stan)
@@ -1031,7 +1034,7 @@ class Praca(Agent):
         self.tymczasowy = f"/private/tmp/sowa-{uuid.uuid4().hex[:8]}"
         self.jednorazowe: set[str] = set()  # wstrzymane przez klasyfikator, na które użytkownik się zgodził: przejdą raz
         self.odmowione: set[str] = set()    # o to samo nie pytamy drugi raz
-        self.wpisuje: dict[str, str] = {}   # rozpoczęte wpisywanie na stronie: które to wywołanie i w jaką wyszukiwarkę
+        self.wpisuje: tuple = (None, "")    # ostatni krok na stronie: które to wywołanie i w jaką wyszukiwarkę pisze
         self.bez_odpowiedzi: set[str] = set()  # nikt nie odpowiedział: o to wolno zapytać jeszcze jeden raz
 
     def nazwa_celu(self, narzedzie: str, dane: dict) -> str:
@@ -1077,8 +1080,8 @@ class Praca(Agent):
         self.stan.gdzie = Path(dane["cwd"]) if dane.get("cwd") else None
         bylo = self.stan.prywatne
         decyzja, tresc = ocen(narzedzie, wejscie, self.stan)
-        if narzedzie == PRZEGLADARKA + "type":
-            self.wpisuje[tool_use_id] = self.stan.wpisuje
+        if narzedzie.startswith(PRZEGLADARKA):
+            self.wpisuje = (tool_use_id, self.stan.wpisuje)
         if self.stan.prywatne and not bylo:   # od razu, a nie z wynikiem: gdy Sowa padnie w połowie, jego pliki weźmie ktoś inny
             wypisz(t="prywatne", id=self.id, prywatne=True)
         if decyzja != "nie" and (znak := self.odcisk(narzedzie, wejscie)) in self.jednorazowe:
@@ -1089,9 +1092,11 @@ class Praca(Agent):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": {"wolno": "allow", "pytaj": "ask", "nie": "deny"}[decyzja],
                                        "permissionDecisionReason": tresc}}
 
-    async def po_wpisaniu(self, dane, tool_use_id, context):
-        """Silnik woła to tylko po udanym wpisaniu. Po nieudanym kursor stoi tam, gdzie stał, i Enter mógłby wysłać tamten formularz."""
-        self.stan.pole = self.wpisuje.pop(tool_use_id, "")
+    async def po_kroku_na_stronie(self, dane, tool_use_id, context):
+        """Silnik woła to tylko po udanym kroku. Po nieudanym wpisaniu kursor stoi tam, gdzie stał, i Enter mógłby wysłać tamten formularz."""
+        if self.wpisuje[0] == tool_use_id and self.wpisuje[1]:
+            self.stan.pole = self.wpisuje[1]
+        zobacz_strone(dane["tool_name"].removeprefix(PRZEGLADARKA), dane.get("tool_response"), self.stan)
         return {}
 
     async def po_odmowie(self, dane, tool_use_id, context):
@@ -1147,7 +1152,7 @@ class Praca(Agent):
             strict_mcp_config=True, mcp_servers=serwery, disallowed_tools=NIE_DLA_AGENTA,
             can_use_tool=self.zgoda, max_buffer_size=LINIA_NAJWIEKSZA,
             hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[self.przed_narzedziem])],
-                   "PostToolUse": [HookMatcher(matcher=PRZEGLADARKA + "type", hooks=[self.po_wpisaniu])],
+                   "PostToolUse": [HookMatcher(matcher=PRZEGLADARKA + ".*", hooks=[self.po_kroku_na_stronie])],
                    "PermissionDenied": [HookMatcher(matcher=None, hooks=[self.po_odmowie], timeout=2 * (NA_POKAZANIE_S + NA_ZGODE_S))]},
             sandbox={"enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": True,
                      "filesystem": {"denyRead": ["~/", *nie_do_czytania(self.foldery)], "allowRead": czyta, "denyWrite": [*tylko_odczyt, str(self.katalog / ZRZUTY)]},
@@ -1163,7 +1168,7 @@ class Praca(Agent):
     async def pracuj(self):
         from claude_agent_sdk import ClaudeSDKClient
         (self.katalog / ".tmp").mkdir(parents=True, exist_ok=True)
-        (self.katalog / ZRZUTY).mkdir(exist_ok=True)   # od początku, żeby agent nie podstawił tu swojego
+        (self.katalog / ZRZUTY).mkdir(exist_ok=True)   # od początku, żeby terminal nie podstawił tu dowiązania
         os.mkdir(self.tymczasowy, 0o700)
         try:
             async with ClaudeSDKClient(options=self.opcje()) as self.klient:
